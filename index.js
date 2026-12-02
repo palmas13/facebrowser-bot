@@ -1,5 +1,4 @@
 const { Client, GatewayIntentBits, Partials } = require('discord.js');
-const { Groq } = require('groq-sdk');
 const http = require('http');
 require('dotenv').config();
 
@@ -21,7 +20,6 @@ const client = new Client({
     partials: [Partials.Message, Partials.Channel, Partials.Reaction, Partials.User],
 });
 
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 const TARGET_CHANNEL_ID = process.env.CHANNEL_ID;
 
 client.once('ready', () => {
@@ -41,19 +39,28 @@ client.on('messageCreate', async (message) => {
                 return;
             }
 
-            // Güncel ve çalışan model
-            const chatCompletion = await groq.chat.completions.create({
-                messages: [
-                    { role: "system", content: "Sen GTA World sunucusunda geçen Facebrowser platformunun esprili asistanısın. Kısa ve samimi Türkçe cevaplar ver." },
-                    { role: "user", content: userPrompt }
-                ],
-                model: "llama-3.1-8b-instant",
-                temperature: 0.7,
-                max_tokens: 250,
+            // Doğrudan Groq API'sine fetch ile istek atıyoruz (Model hatasını tamamen ortadan kaldırır)
+            const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+                method: "POST",
+                headers: {
+                    "Authorization": `Bearer ${process.env.GROQ_API_KEY}`,
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    model: "llama-3.3-70b-versatile",
+                    messages: [
+                        { role: "system", content: "Sen GTA World sunucusunda geçen Facebrowser platformunun esprili asistanısın. Kısa ve samimi Türkçe cevaplar ver." },
+                        { role: "user", content: userPrompt }
+                    ],
+                    temperature: 0.7,
+                    max_tokens: 250
+                })
             });
 
-            const aiResponse = chatCompletion.choices[0]?.message?.content || "Los Santos trafiği yoğun, sonra sor!";
+            const data = await response.json();
+            const aiResponse = data.choices?.[0]?.message?.content || "Los Santos trafiği yoğun, sonra sor!";
             await message.reply(aiResponse);
+
         } catch (aiError) {
             console.error("AI Hatası:", aiError);
             await message.reply("Los Santos'ta anlık bir sinyal kopukluğu oldu kanka, bir daha dene.");
