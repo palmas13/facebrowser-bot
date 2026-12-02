@@ -1,12 +1,13 @@
 const { Client, GatewayIntentBits, Partials } = require('discord.js');
+const { Groq } = require('groq-sdk');
 const http = require('http');
 require('dotenv').config();
 
-// Render'ın ücretsiz Web Service olarak algılaması ve uyumaması için mini HTTP sunucusu
+// Render için mini HTTP sunucusu
 const PORT = process.env.PORT || 3000;
 http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
-    res.end('Facebrowser Bot aktif ve calisiyor!\n');
+    res.end('Facebrowser AI Bot aktif!\n');
 }).listen(PORT, () => {
     console.log(`HTTP sunucusu ${PORT} portunda dinlemede.`);
 });
@@ -21,14 +22,55 @@ const client = new Client({
     partials: [Partials.Message, Partials.Channel, Partials.Reaction, Partials.User],
 });
 
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+
 const TARGET_CHANNEL_ID = process.env.CHANNEL_ID;
 
 client.once('ready', () => {
-    console.log(`Bot aktif! ${client.user.tag} olarak giriş yapıldı.`);
+    console.log(`Bot aktif! ${client.user.tag} olarak giriş yapıldı ve AI entegre edildi.`);
 });
 
 client.on('messageCreate', async (message) => {
-    if (message.channel.id !== TARGET_CHANNEL_ID || message.author.bot) return;
+    if (message.author.bot) return;
+
+    // 1. AI SOHBET ÖZELLİĞİ: Bot herhangi bir kanalda etiketlendiğinde çalışır
+    if (message.mentions.has(client.user)) {
+        try {
+            await message.channel.sendTyping();
+            const userPrompt = message.content.replace(`<@!${client.user.id}>`, '').replace(`<@${client.user.id}>`, '').trim();
+            
+            if (!userPrompt) {
+                await message.reply("Efendim? Los Santos sokaklarındayım, bana bir şeyler sorabilirsin!");
+                return;
+            }
+
+            const chatCompletion = await groq.chat.completions.create({
+                messages: [
+                    {
+                        role: "system",
+                        content: "Sen GTA World (FiveM) rol yapma sunucusunda geçen Facebrowser platformunun akıllı, esprili ve Los Santos sokak kültürüne hakim yapay zeka asistanısın. Kısa, samimi ve RP odaklı Türkçe cevaplar ver."
+                    },
+                    {
+                        role: "user",
+                        content: userPrompt
+                    }
+                ],
+                model: "llama3-8b-8192",
+                temperature: 0.7,
+                max_tokens: 300,
+            });
+
+            const aiResponse = chatCompletion.choices[0]?.message?.content || "Şu an bağlantı kurulamıyor, Los Santos trafiği yoğun galiba!";
+            await message.reply(aiResponse);
+        } catch (aiError) {
+            console.error("AI Hatası:", aiError);
+            await message.reply("Yapay zeka beynim şu an anlık bir lag yaşadı kanka, tekrar dene.");
+        }
+        return;
+    }
+
+    // 2. FACEBROWSER LİNK KONTROLÜ: Sadece hedef Facebrowser kanalında çalışır
+    if (message.channel.id !== TARGET_CHANNEL_ID) return;
 
     try {
         const messages = await message.channel.messages.fetch({ limit: 11 });
