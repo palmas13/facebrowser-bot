@@ -436,28 +436,29 @@ async function generateAIResponse(channel, currentMessage) {
                     "Content-Type": "application/json"
                 },
 
-                body: JSON.stringify({
 
-                    systemInstruction: {
-                        parts: [
-                            {
-                                text: SYSTEM_PROMPT
-                            }
-                        ]
-                    },
-
-                    contents: contents,
-
-                    generationConfig: {
-                        temperature: 0.9,
-                        maxOutputTokens: 120
-                    }
-
-                })
-
+body: JSON.stringify({
+    systemInstruction: {
+        parts: [
+            {
+                text: SYSTEM_PROMPT
             }
+        ]
+    },
 
-        );
+    contents: contents,
+
+    generationConfig: {
+        temperature: 0.85,
+        maxOutputTokens: 256,
+        thinkingConfig: {
+            thinkingLevel: "MINIMAL"
+        }
+    }
+})
+}
+);
+
 
         const rawText = await response.text();
 
@@ -489,11 +490,27 @@ async function generateAIResponse(channel, currentMessage) {
             return null;
         }
 
-        const answer =
-            data.candidates?.[0]?.content?.parts
-                ?.map(part => part.text || "")
-                .join("")
-                .trim();
+
+const candidate = data.candidates?.[0];
+
+if (candidate?.finishReason === "MAX_TOKENS") {
+    console.error("Gemini cevap üretmeden token sınırına ulaştı.");
+    return null;
+}
+
+const answer = candidate?.content?.parts
+    ?.filter(part => !part.thought)
+    ?.map(part => part.text || "")
+    .join("")
+    .trim();
+
+
+// İngilizce teknik hata mesajlarını kullanıcıya gönderme.
+if (/^network glitched earlier/i.test(answer)) {
+    console.error("Gemini geçersiz teknik cevap üretti.");
+    return null;
+}
+
 
         if (!answer) {
 
