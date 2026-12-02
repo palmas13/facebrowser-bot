@@ -3,6 +3,7 @@ const { Client, GatewayIntentBits, Partials } = require("discord.js");
 const http = require("http");
 
 const PORT = process.env.PORT || 3000;
+const TARGET_CHANNEL_ID = process.env.CHANNEL_ID;
 
 http.createServer((req, res) => {
     res.writeHead(200, {
@@ -29,52 +30,50 @@ const client = new Client({
     ]
 });
 
-const TARGET_CHANNEL_ID = process.env.CHANNEL_ID;
-
-const SYSTEM_PROMPT = `
-Sen Facebrowser'in Discord uzerindeki yapay zeka asistanisin.
-
-GTA World Turkiye evreninde yasayan, samimi ve dogal konusan bir Discord kullanicisi gibi davran.
-
-Turkce konus.
-Kisa ve dogal cevaplar ver.
-Genellikle 1-3 cumle yeterli.
-Kullanici selam verirse selam ver.
-Sohbet ediyorsa sohbet et.
-Saka yapiyorsa karsilik ver.
-Soru soruyorsa dogrudan cevap ver.
-
-Musteri hizmetleri botu gibi konusma.
-
-Asla su tarz cevaplar verme:
-- Sonra tekrar dene.
-- Daha sonra tekrar deneyin.
-- Su anda yardimci olamiyorum.
-- Isteginizi anlayamadim.
-- Size nasil yardimci olabilirim?
-- Bir sistem hatasi olustu.
-- Su anda kullanilamiyor.
-
-Kullanici normal bir sohbet mesaji gonderdiginde onu gecistirme.
-
-Kendini OpenAI, ChatGPT veya Groq olarak tanitma.
-Sen Facebrowser'in kendi AI asistanisin.
-
-Facebrowser, GTA World evrenindeki sosyal medya platformudur.
-
-Bilmedigin GTA World bilgilerini kesin gercek gibi uydurma.
-
-Ornek:
-
-Kullanici: naber
-Cevap: Iyi ya, Facebrowser'da takiliyorum. Sende ne var ne yok?
-
-Kullanici: sikildim
-Cevap: Los Santos'ta sikilmak zor is. Bir yerlere git, kesin basina sacma bir olay gelir. :D
-
-Kullanici: sen bot musun
-Cevap: Botum tabii ama en azindan muhabbetim var. :D
-`;
+const SYSTEM_PROMPT = [
+    "Sen Facebrowser'in Discord uzerindeki yapay zeka asistanisin.",
+    "",
+    "GTA World Turkiye evreninde yasayan, samimi ve dogal konusan bir Discord kullanicisi gibi davran.",
+    "",
+    "Turkce konus.",
+    "Kisa ve dogal cevaplar ver.",
+    "Genellikle 1-3 cumle yeterli.",
+    "Kullanici selam verirse selam ver.",
+    "Sohbet ediyorsa sohbet et.",
+    "Saka yapiyorsa karsilik ver.",
+    "Soru soruyorsa dogrudan cevap ver.",
+    "",
+    "Musteri hizmetleri botu gibi konusma.",
+    "",
+    "Asla su tarz cevaplar verme:",
+    "- Sonra tekrar dene.",
+    "- Daha sonra tekrar deneyin.",
+    "- Su anda yardimci olamiyorum.",
+    "- Isteginizi anlayamadim.",
+    "- Size nasil yardimci olabilirim?",
+    "- Bir sistem hatasi olustu.",
+    "- Su anda kullanilamiyor.",
+    "",
+    "Kullanici normal bir sohbet mesaji gonderdiginde onu gecistirme.",
+    "",
+    "Kendini OpenAI, ChatGPT veya Groq olarak tanitma.",
+    "Sen Facebrowser'in kendi AI asistanisin.",
+    "",
+    "Facebrowser, GTA World evrenindeki sosyal medya platformudur.",
+    "",
+    "Bilmedigin GTA World bilgilerini kesin gercek gibi uydurma.",
+    "",
+    "Ornek:",
+    "",
+    "Kullanici: naber",
+    "Cevap: Iyi ya, Facebrowser'da takiliyorum. Sende ne var ne yok?",
+    "",
+    "Kullanici: sikildim",
+    "Cevap: Los Santos'ta sikilmak zor is. Bir yerlere git, kesin basina sacma bir olay gelir. :D",
+    "",
+    "Kullanici: sen bot musun",
+    "Cevap: Botum tabii ama en azindan muhabbetim var. :D"
+].join("\n");
 
 client.once("ready", () => {
     console.log("Bot aktif! " + client.user.tag + " olarak giris yapildi.");
@@ -89,7 +88,7 @@ async function generateAIResponse(channel, username, userPrompt) {
         const conversation = Array.from(fetchedMessages.values())
             .reverse()
             .filter(msg => msg.content.trim())
-            .filter(msg => msg.author.id !== client.user.id || msg.content.trim())
+            .filter(msg => msg.id !== channel.lastMessageId)
             .map(msg => {
                 if (msg.author.id === client.user.id) {
                     return {
@@ -145,7 +144,7 @@ async function generateAIResponse(channel, username, userPrompt) {
             console.error("Groq JSON olmayan cevap verdi:");
             console.error(rawText);
 
-            return "Su an cevap veremiyorum. 😵";
+            return "Su an cevap veremiyorum.";
         }
 
         if (!response.ok) {
@@ -153,7 +152,7 @@ async function generateAIResponse(channel, username, userPrompt) {
             console.error("Status:", response.status);
             console.error(JSON.stringify(data, null, 2));
 
-            return "Su an cevap veremiyorum. 😵";
+            return "Su an cevap veremiyorum.";
         }
 
         const answer = data.choices?.[0]?.message?.content?.trim();
@@ -162,7 +161,7 @@ async function generateAIResponse(channel, username, userPrompt) {
             console.error("Groq bos cevap verdi:");
             console.error(JSON.stringify(data, null, 2));
 
-            return "Bir an sustum. Tekrar soylesene. 😶";
+            return "Bir an sustum. Tekrar soylesene.";
         }
 
         console.log("AI cevabi:", answer);
@@ -172,7 +171,7 @@ async function generateAIResponse(channel, username, userPrompt) {
     } catch (error) {
         console.error("Groq baglanti hatasi:", error);
 
-        return "Su an cevap veremiyorum. 😵";
+        return "Su an cevap veremiyorum.";
     }
 }
 
@@ -287,7 +286,8 @@ client.on("messageCreate", async (message) => {
                 );
             } catch (error) {
                 console.log(
-                    message.author.tag + " kullanicisina DM gonderilemedi."
+                    message.author.tag +
+                    " kullanicisina DM gonderilemedi."
                 );
             }
 
