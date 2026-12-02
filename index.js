@@ -41,13 +41,13 @@ client.on('messageCreate', async (message) => {
                 return;
             }
 
-            // Doğrudan Groq'un en kararlı modeli
+            // Güncel ve çalışan model
             const chatCompletion = await groq.chat.completions.create({
                 messages: [
                     { role: "system", content: "Sen GTA World sunucusunda geçen Facebrowser platformunun esprili asistanısın. Kısa ve samimi Türkçe cevaplar ver." },
                     { role: "user", content: userPrompt }
                 ],
-                model: "llama-3.3-70b-specdec",
+                model: "llama-3.1-8b-instant",
                 temperature: 0.7,
                 max_tokens: 250,
             });
