@@ -274,4 +274,42 @@ client.on("messageCreate", async (message) => {
     }
 });
 
+// GROQ MODEL KONTROLÜ
+async function checkModels() {
+    try {
+        console.log("Groq modelleri kontrol ediliyor...");
+
+        const response = await fetch(
+            "https://api.groq.com/openai/v1/models",
+            {
+                method: "GET",
+                headers: {
+                    "Authorization": "Bearer " + process.env.GROQ_API_KEY
+                }
+            }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            console.error("Model listesi alınamadı:", data);
+            return;
+        }
+
+        console.log("========== GROQ MODEL LISTESI ==========");
+
+        for (const model of data.data || []) {
+            console.log("MODEL:", model.id);
+        }
+
+        console.log("========================================");
+
+    } catch (error) {
+        console.error("Model kontrol hatası:", error);
+    }
+}
+
+// Botu başlat
+checkModels();
+
 client.login(process.env.DISCORD_TOKEN);
