@@ -317,10 +317,10 @@ async function generateAIResponse(channel, currentMessage) {
 
     try {
 
-        const fetchedMessages =
-            await channel.messages.fetch({
-                limit: 12
-            });
+const fetchedMessages =
+    await channel.messages.fetch({
+        limit: 6
+    });
 
         const orderedMessages =
             Array.from(fetchedMessages.values())
