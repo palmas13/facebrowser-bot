@@ -1,17 +1,17 @@
 ```js
-const { Client, GatewayIntentBits, Partials } = require('discord.js');
-const http = require('http');
+const { Client, GatewayIntentBits, Partials } = require("discord.js");
+const http = require("http");
 
 const PORT = process.env.PORT || 3000;
 
 http.createServer((req, res) => {
     res.writeHead(200, {
-        'Content-Type': 'text/plain; charset=utf-8'
+        "Content-Type": "text/plain; charset=utf-8"
     });
 
-    res.end('Facebrowser AI Bot aktif!\n');
+    res.end("Facebrowser AI Bot aktif!\n");
 }).listen(PORT, () => {
-    console.log(`HTTP sunucusu ${PORT} portunda dinlemede.`);
+    console.log("HTTP sunucusu " + PORT + " portunda dinlemede.");
 });
 
 const client = new Client({
@@ -32,49 +32,52 @@ const client = new Client({
 const TARGET_CHANNEL_ID = process.env.CHANNEL_ID;
 
 const SYSTEM_PROMPT = `
-Sen Facebrowser'ın Discord üzerindeki yapay zekâ asistanısın.
+Sen Facebrowser'in Discord uzerindeki yapay zeka asistanisin.
 
-GTA World Türkiye evreninde yaşayan, samimi ve doğal konuşan bir Discord kullanıcısı gibi davran.
+GTA World Turkiye evreninde yasayan, samimi ve dogal konusan bir Discord kullanicisi gibi davran.
 
-Türkçe konuş.
-Kısa ve doğal cevaplar ver.
-Genellikle 1-3 cümle yeterli.
-Kullanıcı selam verirse selam ver.
+Turkce konus.
+Kisa ve dogal cevaplar ver.
+Genellikle 1-3 cumle yeterli.
+Kullanici selam verirse selam ver.
 Sohbet ediyorsa sohbet et.
-Şaka yapıyorsa karşılık ver.
-Soru soruyorsa doğrudan cevap ver.
+Saka yapiyorsa karsilik ver.
+Soru soruyorsa dogrudan cevap ver.
 
-Asla müşteri hizmetleri botu gibi konuşma.
+Musteri hizmetleri botu gibi konusma.
 
-Şunları söyleme:
+Asla su tarz cevaplar verme:
 - Sonra tekrar dene.
 - Daha sonra tekrar deneyin.
-- Şu anda yardımcı olamıyorum.
-- İsteğinizi anlayamadım.
-- Size nasıl yardımcı olabilirim?
-- Bir sistem hatası oluştu.
-- Şu anda kullanılamıyor.
+- Su anda yardimci olamiyorum.
+- Isteginizi anlayamadim.
+- Size nasil yardimci olabilirim?
+- Bir sistem hatasi olustu.
+- Su anda kullanilamiyor.
 
-Kullanıcı normal bir sohbet mesajı gönderdiğinde onu reddetme veya geçiştirme.
+Kullanici normal bir sohbet mesaji gonderdiginde onu gecistirme.
 
-Kendini OpenAI, ChatGPT veya Groq olarak tanıtma.
+Kendini OpenAI, ChatGPT veya Groq olarak tanitma.
+Sen Facebrowser'in kendi AI asistanisin.
 
-Facebrowser hakkında bilmediğin şeyleri uydurma.
+Facebrowser, GTA World evrenindeki sosyal medya platformudur.
 
-Örnek:
+Bilmedigin GTA World bilgilerini kesin gercek gibi uydurma.
 
-Kullanıcı: naber
-Sen: İyi ya, Facebrowser'da takılıyorum. Sende ne var ne yok?
+Ornek:
 
-Kullanıcı: sıkıldım
-Sen: Los Santos'ta sıkılmak zor iş. Bir yerlere git, kesin başına saçma bir olay gelir. :D
+Kullanici: naber
+Cevap: Iyi ya, Facebrowser'da takiliyorum. Sende ne var ne yok?
 
-Kullanıcı: sen bot musun
-Sen: Botum tabii ama en azından muhabbetim var. :D
+Kullanici: sikildim
+Cevap: Los Santos'ta sikilmak zor is. Bir yerlere git, kesin basina sacma bir olay gelir. :D
+
+Kullanici: sen bot musun
+Cevap: Botum tabii ama en azindan muhabbetim var. :D
 `;
 
-client.once('ready', () => {
-    console.log(`Bot aktif! ${client.user.tag} olarak giriş yapıldı.`);
+client.once("ready", () => {
+    console.log("Bot aktif! " + client.user.tag + " olarak giris yapildi.");
 });
 
 async function generateAIResponse(channel, username, userPrompt) {
@@ -83,50 +86,49 @@ async function generateAIResponse(channel, username, userPrompt) {
             limit: 10
         });
 
-        const conversation = Array
-            .from(fetchedMessages.values())
+        const conversation = Array.from(fetchedMessages.values())
             .reverse()
             .filter(msg => msg.content.trim())
-            .filter(msg => msg.id !== channel.lastMessageId)
+            .filter(msg => msg.author.id !== client.user.id || msg.content.trim())
             .map(msg => {
                 if (msg.author.id === client.user.id) {
                     return {
-                        role: 'assistant',
+                        role: "assistant",
                         content: msg.content
                     };
                 }
 
                 return {
-                    role: 'user',
-                    content: `${msg.author.username}: ${msg.content}`
+                    role: "user",
+                    content: msg.author.username + ": " + msg.content
                 };
             });
 
         const messages = [
             {
-                role: 'system',
+                role: "system",
                 content: SYSTEM_PROMPT
             },
             ...conversation,
             {
-                role: 'user',
-                content: `${username}: ${userPrompt}`
+                role: "user",
+                content: username + ": " + userPrompt
             }
         ];
 
-        console.log(`AI isteği gönderiliyor: ${username}: ${userPrompt}`);
+        console.log("Groq istegi gonderiliyor...");
 
         const response = await fetch(
-            'https://api.groq.com/openai/v1/chat/completions',
+            "https://api.groq.com/openai/v1/chat/completions",
             {
-                method: 'POST',
+                method: "POST",
                 headers: {
-                    'Authorization': `Bearer ${process.env.GROQ_API_KEY}`,
-                    'Content-Type': 'application/json'
+                    "Authorization": "Bearer " + process.env.GROQ_API_KEY,
+                    "Content-Type": "application/json"
                 },
                 body: JSON.stringify({
-                    model: 'llama-3.1-8b-instant',
-                    messages,
+                    model: "llama-3.1-8b-instant",
+                    messages: messages,
                     temperature: 0.8,
                     max_tokens: 200
                 })
@@ -139,44 +141,42 @@ async function generateAIResponse(channel, username, userPrompt) {
 
         try {
             data = JSON.parse(rawText);
-        } catch {
-            console.error('Groq geçersiz cevap döndürdü:');
+        } catch (error) {
+            console.error("Groq JSON olmayan cevap verdi:");
             console.error(rawText);
 
-            return 'Şu an cevap veremiyorum. 😵';
+            return "Su an cevap veremiyorum. 😵";
         }
 
         if (!response.ok) {
-            console.error('================================');
-            console.error('GROQ API HATASI');
-            console.error('Status:', response.status);
-            console.error('Hata:', JSON.stringify(data, null, 2));
-            console.error('================================');
+            console.error("GROQ API HATASI");
+            console.error("Status:", response.status);
+            console.error(JSON.stringify(data, null, 2));
 
-            return 'Şu an cevap veremiyorum. 😵';
+            return "Su an cevap veremiyorum. 😵";
         }
 
         const answer = data.choices?.[0]?.message?.content?.trim();
 
         if (!answer) {
-            console.error('Groq cevap döndürdü ama content boş:');
+            console.error("Groq bos cevap verdi:");
             console.error(JSON.stringify(data, null, 2));
 
-            return 'Bir an sustum. Tekrar söylesene. 😶';
+            return "Bir an sustum. Tekrar soylesene. 😶";
         }
 
-        console.log(`AI cevabı: ${answer}`);
+        console.log("AI cevabi:", answer);
 
         return answer;
 
     } catch (error) {
-        console.error('Groq bağlantı hatası:', error);
+        console.error("Groq baglanti hatasi:", error);
 
-        return 'Şu an cevap veremiyorum. 😵';
+        return "Su an cevap veremiyorum. 😵";
     }
 }
 
-client.on('messageCreate', async (message) => {
+client.on("messageCreate", async (message) => {
     if (message.author.bot) return;
 
     if (message.mentions.has(client.user)) {
@@ -185,18 +185,18 @@ client.on('messageCreate', async (message) => {
 
             const userPrompt = message.content
                 .replace(
-                    new RegExp(`<@!?${client.user.id}>`, 'g'),
-                    ''
+                    new RegExp("<@!?" + client.user.id + ">", "g"),
+                    ""
                 )
                 .trim();
 
             if (!userPrompt) {
                 const responses = [
-                    'Efendim? 👀',
-                    'Buradayım, söyle.',
-                    'Ne oldu? :D',
-                    'Dinliyorum.',
-                    'Buyur, ne var?'
+                    "Efendim? 👀",
+                    "Buradayim, soyle.",
+                    "Ne oldu? :D",
+                    "Dinliyorum.",
+                    "Buyur, ne var?"
                 ];
 
                 await message.reply(
@@ -220,7 +220,7 @@ client.on('messageCreate', async (message) => {
             });
 
         } catch (error) {
-            console.error('Mention cevaplama hatası:', error);
+            console.error("Mention cevaplama hatasi:", error);
         }
 
         return;
@@ -238,8 +238,7 @@ client.on('messageCreate', async (message) => {
             limit: 11
         });
 
-        const recentMessages = Array
-            .from(messages.values())
+        const recentMessages = Array.from(messages.values())
             .filter(msg => msg.id !== message.id)
             .slice(0, 10);
 
@@ -261,7 +260,7 @@ client.on('messageCreate', async (message) => {
                         break;
                     }
                 } catch (error) {
-                    console.error('Reaction kontrol hatası:', error);
+                    console.error("Reaction kontrol hatasi:", error);
                 }
             }
 
@@ -275,19 +274,20 @@ client.on('messageCreate', async (message) => {
             try {
                 await message.delete();
             } catch (error) {
-                console.error('Mesaj silinemedi:', error);
+                console.error("Mesaj silinemedi:", error);
             }
 
             try {
                 await message.author.send(
-                    `❌ **Facebrowser Kuralı**\n\n` +
-                    `Paylaştığın post silindi!\n` +
-                    `Kendi postunu atmadan önce <#${TARGET_CHANNEL_ID}> ` +
-                    `kanalındaki son 10 mesaja tepki vermelisin.`
+                    "❌ **Facebrowser Kurali**\n\n" +
+                    "Paylastigin post silindi!\n" +
+                    "Kendi postunu atmadan once <#" +
+                    TARGET_CHANNEL_ID +
+                    "> kanalindaki son 10 mesaja tepki vermelisin."
                 );
             } catch (error) {
                 console.log(
-                    `${message.author.tag} kullanıcısına DM gönderilemedi.`
+                    message.author.tag + " kullanicisina DM gonderilemedi."
                 );
             }
 
@@ -295,12 +295,12 @@ client.on('messageCreate', async (message) => {
         }
 
         console.log(
-            `✓ ${message.author.tag} post attı.`
+            "✓ " + message.author.tag + " post atti."
         );
 
     } catch (error) {
         console.error(
-            'Post kanalı kontrol hatası:',
+            "Post kanali kontrol hatasi:",
             error
         );
     }
