@@ -98,7 +98,7 @@ async function generateAIResponse(channel, username, userPrompt) {
                     "Content-Type": "application/json"
                 },
                 body: JSON.stringify({
-                    model: "llama-3.1-8b-instant",
+                    model: "allam-2-7b",
                     messages: messages,
                     temperature: 0.8,
                     max_tokens: 200
