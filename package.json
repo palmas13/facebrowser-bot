@@ -1,16 +1,13 @@
 {
   "name": "facebrowser-bot",
   "version": "1.0.0",
-  "description": "Facebrowser Discord AI Bot",
+  "description": "Discord GTA World Facebrowser engagement bot",
   "main": "index.js",
   "scripts": {
     "start": "node index.js"
   },
   "dependencies": {
-    "discord.js": "^14.25.1"
-  },
-  "engines": {
-    "node": ">=18"
+    "discord.js": "^14.14.0",
+    "dotenv": "^16.4.5"
   }
 }
- 
