@@ -266,6 +266,44 @@ function markReply(message) {
 // GEMINI AI SİSTEMİ
 // ==========================================
 
+async function fetchWithRetry(url, options) {
+    const delays = [2000, 4000, 8000];
+
+    for (let attempt = 0; attempt <= delays.length; attempt++) {
+        try {
+            const response = await fetch(url, options);
+
+            if (response.status !== 503) {
+                return response;
+            }
+
+            if (attempt === delays.length) {
+                console.error("Gemini hâlâ yoğun. Tüm denemeler başarısız.");
+                return response;
+            }
+
+            console.log(
+                `Gemini yoğun. ${delays[attempt] / 1000} saniye sonra tekrar denenecek.`
+            );
+
+            await new Promise(resolve =>
+                setTimeout(resolve, delays[attempt])
+            );
+
+        } catch (error) {
+            if (attempt === delays.length) {
+                throw error;
+            }
+
+            console.error("Bağlantı hatası, yeniden deneniyor:", error);
+
+            await new Promise(resolve =>
+                setTimeout(resolve, delays[attempt])
+            );
+        }
+    }
+}
+
 async function generateAIResponse(channel, currentMessage) {
 
     if (!GEMINI_API_KEY) {
@@ -386,7 +424,7 @@ async function generateAIResponse(channel, currentMessage) {
             `Gemini isteği gönderiliyor: ${GEMINI_MODEL}`
         );
 
-        const response = await fetch(
+        const response = await fetchWithRetry(
 
             `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`,
 
