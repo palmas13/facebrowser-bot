@@ -63,8 +63,8 @@ client.on('messageCreate', async (message) => {
             const aiResponse = chatCompletion.choices[0]?.message?.content || "Şu an bağlantı kurulamıyor, Los Santos trafiği yoğun galiba!";
             await message.reply(aiResponse);
         } catch (aiError) {
-            console.error("AI Hatası:", aiError);
-            await message.reply("Yapay zeka beynim şu an anlık bir lag yaşadı kanka, tekrar dene.");
+            console.error("AI Hatası Detayı:", aiError);
+            await message.reply(`❌ Yapay zeka hata detayı: ${aiError.message || 'Bilinmeyen hata'}`);
         }
         return;
     }
