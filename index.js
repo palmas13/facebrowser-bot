@@ -47,7 +47,7 @@ client.on('messageCreate', async (message) => {
                     "Content-Type": "application/json"
                 },
                 body: JSON.stringify({
-                    model: "llama-3.3-70b-versatile",
+                    model: "llama-3.1-8b-instant",
                     messages: [
                         { role: "system", content: "Sen GTA World sunucusunda geçen Facebrowser platformunun esprili asistanısın. Kısa ve samimi Türkçe cevaplar ver." },
                         { role: "user", content: userPrompt }
