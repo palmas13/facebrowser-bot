@@ -58,12 +58,15 @@ client.on('messageCreate', async (message) => {
             });
 
             const data = await response.json();
-            const aiResponse = data.choices?.[0]?.message?.content || "Los Santos trafiği yoğun, sonra sor!";
-            await message.reply(aiResponse);
+            
+            // Eğer Groq hata döndürürse ekrana direkt yazdıralım
+            if (data.error) {
+                await message.reply(`❌ Groq API Hatası: ${data.error.message}`);
+                return;
+            }
 
-        } catch (aiError) {
-            console.error("AI Hatası:", aiError);
-            await message.reply("Los Santos'ta anlık bir sinyal kopukluğu oldu kanka, bir daha dene.");
+            const aiResponse = data.choices?.[0]?.message?.content || "Cevap üretilemedi.";
+            await message.reply(aiResponse);
         }
         return;
     }
