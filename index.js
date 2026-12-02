@@ -1,5 +1,15 @@
 const { Client, GatewayIntentBits, Partials } = require('discord.js');
+const http = require('http');
 require('dotenv').config();
+
+// Render'ın ücretsiz Web Service olarak algılaması ve uyumaması için mini HTTP sunucusu
+const PORT = process.env.PORT || 3000;
+http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.end('Facebrowser Bot aktif ve calisiyor!\n');
+}).listen(PORT, () => {
+    console.log(`HTTP sunucusu ${PORT} portunda dinlemede.`);
+});
 
 const client = new Client({
     intents: [
