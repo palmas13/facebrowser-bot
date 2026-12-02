@@ -3,7 +3,6 @@ const { Groq } = require('groq-sdk');
 const http = require('http');
 require('dotenv').config();
 
-// Render için mini HTTP sunucusu
 const PORT = process.env.PORT || 3000;
 http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
@@ -23,17 +22,15 @@ const client = new Client({
 });
 
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
-
 const TARGET_CHANNEL_ID = process.env.CHANNEL_ID;
 
 client.once('ready', () => {
-    console.log(`Bot aktif! ${client.user.tag} olarak giriş yapıldı ve AI entegre edildi.`);
+    console.log(`Bot aktif! ${client.user.tag} olarak giriş yapıldı.`);
 });
 
 client.on('messageCreate', async (message) => {
     if (message.author.bot) return;
 
-    // 1. AI SOHBET ÖZELLİĞİ: Bot herhangi bir kanalda etiketlendiğinde çalışır
     if (message.mentions.has(client.user)) {
         try {
             await message.channel.sendTyping();
@@ -44,73 +41,53 @@ client.on('messageCreate', async (message) => {
                 return;
             }
 
+            // Doğrudan Groq'un en kararlı modeli
             const chatCompletion = await groq.chat.completions.create({
                 messages: [
-                    {
-                        role: "system",
-                        content: "Sen GTA World (FiveM) rol yapma sunucusunda geçen Facebrowser platformunun akıllı, esprili ve Los Santos sokak kültürüne hakim yapay zeka asistanısın. Kısa, samimi ve RP odaklı Türkçe cevaplar ver."
-                    },
-                    {
-                        role: "user",
-                        content: userPrompt
-                    }
+                    { role: "system", content: "Sen GTA World sunucusunda geçen Facebrowser platformunun esprili asistanısın. Kısa ve samimi Türkçe cevaplar ver." },
+                    { role: "user", content: userPrompt }
                 ],
-                model: "llama-3.1-8b-instant",
+                model: "llama-3.3-70b-specdec",
                 temperature: 0.7,
-                max_tokens: 300,
+                max_tokens: 250,
             });
 
-            const aiResponse = chatCompletion.choices[0]?.message?.content || "Şu an bağlantı kurulamıyor, Los Santos trafiği yoğun galiba!";
+            const aiResponse = chatCompletion.choices[0]?.message?.content || "Los Santos trafiği yoğun, sonra sor!";
             await message.reply(aiResponse);
         } catch (aiError) {
-            console.error("AI Hatası Detayı:", aiError);
-            await message.reply(`❌ Yapay zeka hata detayı: ${aiError.message || 'Bilinmeyen hata'}`);
+            console.error("AI Hatası:", aiError);
+            await message.reply("Los Santos'ta anlık bir sinyal kopukluğu oldu kanka, bir daha dene.");
         }
         return;
     }
 
-    // 2. FACEBROWSER LİNK KONTROLÜ: Sadece hedef Facebrowser kanalında çalışır
     if (message.channel.id !== TARGET_CHANNEL_ID) return;
 
     try {
         const messages = await message.channel.messages.fetch({ limit: 11 });
         const recentMessages = Array.from(messages.values()).filter(m => m.id !== message.id).slice(0, 10);
-
         let hasReactedToAll = true;
 
         for (const targetMsg of recentMessages) {
             if (targetMsg.author.id === message.author.id) continue;
-
             let userReacted = false;
             for (const reaction of targetMsg.reactions.cache.values()) {
                 const users = await reaction.users.fetch();
-                if (users.has(message.author.id)) {
-                    userReacted = true;
-                    break;
-                }
+                if (users.has(message.author.id)) { userReacted = true; break; }
             }
-
-            if (!userReacted) {
-                hasReactedToAll = false;
-                break;
-            }
+            if (!userReacted) { hasReactedToAll = false; break; }
         }
 
         if (!hasReactedToAll) {
             await message.delete();
             try {
                 await message.author.send(
-                    `❌ **Facebrowser Kuralı:** Paylaştığın post silindi!\nKendi Facebrowser postunu paylaşmadan önce lütfen <#${TARGET_CHANNEL_ID}> kanalındaki son paylaşımlardan en azından son 10 tanesine tepki vererek etkileşimde bulun.\n\nTepkileri verdikten sonra postunu tekrar paylaşabilirsin!`
+                    `❌ **Facebrowser Kuralı:** Paylaştığın post silindi!\nKendi postunu atmadan önce <#${TARGET_CHANNEL_ID}> kanalındaki son 10 mesaja tepki vermelisin.`
                 );
-            } catch (dmError) {
-                console.log(`${message.author.tag} kullanıcısının DM kutusu kapalı.`);
-            }
-            console.log(`${message.author.tag} kurala uymadı, postu silindi.`);
-        } else {
-            console.log(`${message.author.tag} kuralı sağladı.`);
+            } catch (e) {}
         }
     } catch (error) {
-        console.error("Bir hata oluştu:", error);
+        console.error("Hata:", error);
     }
 });
 
