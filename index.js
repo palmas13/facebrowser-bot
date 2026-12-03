@@ -1,4 +1,3 @@
-
 const {
     Client,
     GatewayIntentBits,
@@ -317,10 +316,10 @@ async function generateAIResponse(channel, currentMessage) {
 
     try {
 
-const fetchedMessages =
-    await channel.messages.fetch({
-        limit: 6
-    });
+        const fetchedMessages =
+            await channel.messages.fetch({
+                limit: 6
+            });
 
         const orderedMessages =
             Array.from(fetchedMessages.values())
@@ -436,29 +435,27 @@ const fetchedMessages =
                     "Content-Type": "application/json"
                 },
 
+                body: JSON.stringify({
+                    systemInstruction: {
+                        parts: [
+                            {
+                                text: SYSTEM_PROMPT
+                            }
+                        ]
+                    },
 
-body: JSON.stringify({
-    systemInstruction: {
-        parts: [
-            {
-                text: SYSTEM_PROMPT
+                    contents: contents,
+
+                    generationConfig: {
+                        temperature: 0.85,
+                        maxOutputTokens: 256,
+                        thinkingConfig: {
+                            thinkingLevel: "MINIMAL"
+                        }
+                    }
+                })
             }
-        ]
-    },
-
-    contents: contents,
-
-    generationConfig: {
-        temperature: 0.85,
-        maxOutputTokens: 256,
-        thinkingConfig: {
-            thinkingLevel: "MINIMAL"
-        }
-    }
-})
-}
-);
-
+        );
 
         const rawText = await response.text();
 
@@ -490,27 +487,24 @@ body: JSON.stringify({
             return null;
         }
 
+        const candidate = data.candidates?.[0];
 
-const candidate = data.candidates?.[0];
+        if (candidate?.finishReason === "MAX_TOKENS") {
+            console.error("Gemini cevap üretmeden token sınırına ulaştı.");
+            return null;
+        }
 
-if (candidate?.finishReason === "MAX_TOKENS") {
-    console.error("Gemini cevap üretmeden token sınırına ulaştı.");
-    return null;
-}
+        const answer = candidate?.content?.parts
+            ?.filter(part => !part.thought)
+            ?.map(part => part.text || "")
+            .join("")
+            .trim();
 
-const answer = candidate?.content?.parts
-    ?.filter(part => !part.thought)
-    ?.map(part => part.text || "")
-    .join("")
-    .trim();
-
-
-// İngilizce teknik hata mesajlarını kullanıcıya gönderme.
-if (/^network glitched earlier/i.test(answer)) {
-    console.error("Gemini geçersiz teknik cevap üretti.");
-    return null;
-}
-
+        // İngilizce teknik hata mesajlarını kullanıcıya gönderme.
+        if (/^network glitched earlier/i.test(answer)) {
+            console.error("Gemini geçersiz teknik cevap üretti.");
+            return null;
+        }
 
         if (!answer) {
 
@@ -539,7 +533,7 @@ if (/^network glitched earlier/i.test(answer)) {
 
 // ==========================================
 // FACEBROWSER POST KURALI
-// SON 10 GÖNDERİYE TEPKİ KONTROLÜ
+// SON 10 GÖNDERİDEN EN AZ 5 TANESİNE TEPKİ
 // ==========================================
 
 async function checkPostRule(message) {
@@ -569,117 +563,129 @@ async function checkPostRule(message) {
                 )
                 .slice(0, 10);
 
-        let hasReactedToAll = true;
-        let reactionCheckFailed = false;
+        let reactedCount = 0;
+        let checkableMessageCount = 0;
 
         for (const targetMsg of recentMessages) {
 
+            // Kendi mesajlarına tepki vermesi gerekmiyor.
             if (
                 targetMsg.author.id === message.author.id
             ) {
                 continue;
             }
 
+            let reactionCheckPossible = true;
             let userReacted = false;
 
-            for (
-                const reaction of
-                targetMsg.reactions.cache.values()
-            ) {
+            // Mesajda hiç tepki yoksa kullanıcı bu mesaja
+            // tepki vermemiş kabul edilir.
+            if (targetMsg.reactions.cache.size === 0) {
 
-                try {
+                checkableMessageCount++;
 
-                    const users =
-                        await reaction.users.fetch();
+            } else {
 
-                    if (
-                        users.has(message.author.id)
-                    ) {
+                for (
+                    const reaction of
+                    targetMsg.reactions.cache.values()
+                ) {
 
-                        userReacted = true;
+                    try {
+
+                        const users =
+                            await reaction.users.fetch();
+
+                        checkableMessageCount++;
+
+                        if (
+                            users.has(message.author.id)
+                        ) {
+
+                            userReacted = true;
+                            reactedCount++;
+
+                            break;
+                        }
+
+                    } catch (error) {
+
+                        /*
+                         * Bu mesajın reaksiyonları Discord tarafından
+                         * kontrol edilemiyorsa bu mesajı değerlendirmeye
+                         * katmıyoruz.
+                         */
+                        reactionCheckPossible = false;
+
+                        console.log(
+                            `⚠️ ${message.author.tag} için ` +
+                            `"${targetMsg.author.tag}" mesajının ` +
+                            `reaksiyonları kontrol edilemedi. ` +
+                            `Mesaj değerlendirme dışı bırakıldı.`
+                        );
+
                         break;
-
                     }
-
-                } catch (error) {
-
-                    reactionCheckFailed = true;
-
-                    console.error(
-                        "Reaction kontrol hatası:",
-                        error
-                    );
-
-                    break;
                 }
             }
 
-            if (reactionCheckFailed) {
-                break;
-            }
-
-            if (!userReacted) {
-
-                hasReactedToAll = false;
-                break;
-
+            if (!reactionCheckPossible) {
+                continue;
             }
         }
 
-        // API hatasında kullanıcının mesajını silme.
+        // Son 10 mesajdan en az 5 tanesine tepki verildiyse başarılı.
+        if (reactedCount >= 5) {
 
-        if (reactionCheckFailed) {
-
-            console.error(
-                "Tepki kontrolü tamamlanamadı. Mesaj korunuyor."
+            console.log(
+                `✓ ${message.author.tag} post kuralına uydu. ` +
+                `(${reactedCount}/${checkableMessageCount} reaksiyon)`
             );
 
             return true;
         }
 
-        if (!hasReactedToAll) {
+        // 5 reaksiyon yoksa post silinir.
+        try {
 
-            try {
+            await message.delete();
 
-                await message.delete();
+        } catch (error) {
 
-            } catch (error) {
+            console.error(
+                "Mesaj silinemedi:",
+                error
+            );
 
-                console.error(
-                    "Mesaj silinemedi:",
-                    error
-                );
+        }
 
-            }
+        try {
 
-            try {
+            await message.author.send(
 
-                await message.author.send(
+                "❌ **Facebrowser Kuralı**\n\n" +
+                "Paylaştığın post silindi!\n" +
+                "Kendi postunu atmadan önce <#" +
+                TARGET_CHANNEL_ID +
+                "> kanalındaki son 10 mesajdan en az 5 tanesine tepki vermelisin.\n\n" +
+                `Mevcut tepkin: ${reactedCount}/5`
 
-                    "❌ **Facebrowser Kuralı**\n\n" +
-                    "Paylaştığın post silindi!\n" +
-                    "Kendi postunu atmadan önce <#" +
-                    TARGET_CHANNEL_ID +
-                    "> kanalındaki son 10 mesaja tepki vermelisin."
+            );
 
-                );
+        } catch {
 
-            } catch {
+            console.log(
+                `${message.author.tag} kullanıcısına DM gönderilemedi.`
+            );
 
-                console.log(
-                    `${message.author.tag} kullanıcısına DM gönderilemedi.`
-                );
-
-            }
-
-            return false;
         }
 
         console.log(
-            `✓ ${message.author.tag} post kuralına uydu.`
+            `❌ ${message.author.tag} post kuralını geçemedi. ` +
+            `(${reactedCount}/5)`
         );
 
-        return true;
+        return false;
 
     } catch (error) {
 
@@ -688,7 +694,8 @@ async function checkPostRule(message) {
             error
         );
 
-        // Kontrol hatasında mesajı silme.
+        // Kontrol sisteminde genel bir hata olursa
+        // kullanıcının mesajını silme.
         return true;
     }
 }
