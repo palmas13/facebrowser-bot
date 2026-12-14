@@ -871,11 +871,7 @@ async function checkPostRule(message) {
 }
 
 // ==========================================
-// BOT HAZIR
-// ==========================================
-
-// ==========================================
-// /İSTATİSTİK KOMUTU
+// /İSTATİSTİK KOMUTU VE İSTATİSTİK OLAYLARI
 // ==========================================
 
 async function registerStatsCommand() {
@@ -929,20 +925,6 @@ client.on("interactionCreate", async interaction => {
     await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
 });
 
-// Kullanıcı mesajlarına ait istatistikleri kaydet.
-client.on("messageCreate", message => {
-    if (!message.guild || message.author.bot) return;
-
-    changeStat(message.guild.id, message.author.id, "messages", 1);
-
-    if (TARGET_CHANNEL_ID && message.channel.id === TARGET_CHANNEL_ID) {
-        const urls = message.content.match(/https?:\/\/[^\s<>]+/gi) || [];
-        if (urls.length) {
-            changeStat(message.guild.id, message.author.id, "links", urls.length);
-        }
-    }
-});
-
 // Verilen ve alınan tepkileri takip et.
 client.on("messageReactionAdd", async (reaction, user) => {
     try {
@@ -975,6 +957,10 @@ client.on("messageReactionRemove", async (reaction, user) => {
         console.error("Tepki kaldırma istatistiği güncellenemedi:", error);
     }
 });
+
+// ==========================================
+// BOT HAZIR
+// ==========================================
 
 client.once("ready", async () => {
 
@@ -1021,8 +1007,15 @@ client.on("messageCreate", async (message) => {
 
         if (!postRulePassed) return;
 
-        // Facebrowser-post kanalındaki her geçerli kullanıcı mesajına otomatik 👍 bırak.
-        if (message.channel.id === TARGET_CHANNEL_ID) {
+        // Mesaj ve kanal link istatistiklerini kaydet.
+        changeStat(message.guild.id, message.author.id, "messages", 1);
+
+        if (TARGET_CHANNEL_ID && message.channel.id === TARGET_CHANNEL_ID) {
+            const urls = message.content.match(/https?:\/\/[^\s<>]+/gi) || [];
+            if (urls.length) {
+                changeStat(message.guild.id, message.author.id, "links", urls.length);
+            }
+
             try {
                 await message.react("👍");
             } catch (error) {
@@ -1161,6 +1154,6 @@ if (!DISCORD_TOKEN) {
 }
 
 client.login(DISCORD_TOKEN);
-```[cite: 5, 6]
+```[cite: 6]
 
-Deploy tamamlandıktan sonra botu etiketleyip bir şey yaz ve `/istatistik` ile kontrol et; takılan bir yer olursa logu buradan paylaş.
+Bunu `src/index.js` içine yapıştırıp Render'da deploy bittikten sonra botu etiketleyip ve `/istatistik` yazarak test edebilirsin. Yine bir hata çıkarsa logu buraya bırak, birlikte bakalım.
