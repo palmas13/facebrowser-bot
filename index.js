@@ -2,7 +2,8 @@ const {
     Client,
     GatewayIntentBits,
     Partials,
-    PermissionFlagsBits
+    PermissionFlagsBits,
+    ApplicationCommandOptionType
 } = require("discord.js");
 
 const http = require("http");
@@ -49,6 +50,13 @@ const CHANNEL_COOLDOWN_MS = 90 * 1000;
 const USER_COOLDOWN_MS = 120 * 1000;
 const GLOBAL_COOLDOWN_MS = 25 * 1000;
 
+// XP & Level ayarları
+const XP_PER_MESSAGE = 2;
+const XP_PER_POST = 15;
+const XP_PER_REACTION_RECEIVED = 5;
+const XP_PER_REACTION_GIVEN = 2;
+const XP_PER_LEVEL = 100;
+
 // ==========================================
 // KİŞİSEL İSTATİSTİKLER (SUPABASE + JSON YEDEK)
 // ==========================================
@@ -93,6 +101,31 @@ function getUserStats(guildId, userId) {
         };
     }
     return userStats[guildId][userId];
+}
+
+function calculateXP(stats) {
+    return (
+        Number(stats.messages || 0) * XP_PER_MESSAGE +
+        Number(stats.links || 0) * XP_PER_POST +
+        Number(stats.reactionsReceived || 0) * XP_PER_REACTION_RECEIVED +
+        Number(stats.reactionsGiven || 0) * XP_PER_REACTION_GIVEN
+    );
+}
+
+function getLevelInfo(stats) {
+    const xp = calculateXP(stats);
+    const level = Math.floor(xp / XP_PER_LEVEL) + 1;
+    const currentLevelXp = xp % XP_PER_LEVEL;
+    const filledSlots = Math.round((currentLevelXp / XP_PER_LEVEL) * 10);
+    const bar = "▰".repeat(filledSlots) + "▱".repeat(10 - filledSlots);
+
+    return {
+        xp,
+        level,
+        currentLevelXp,
+        nextLevelXp: XP_PER_LEVEL,
+        bar
+    };
 }
 
 async function loadStatsFromSupabase() {
@@ -779,11 +812,6 @@ async function checkPostRule(message) {
 
                     } catch (error) {
 
-                        /*
-                         * Bu mesajın reaksiyonları Discord tarafından
-                         * kontrol edilemiyorsa bu mesajı değerlendirmeye
-                         * katmıyoruz.
-                         */
                         reactionCheckPossible = false;
 
                         console.log(
@@ -863,8 +891,6 @@ async function checkPostRule(message) {
             error
         );
 
-        // Kontrol sisteminde genel bir hata olursa
-        // kullanıcının mesajını silme.
         return true;
     }
 }
@@ -876,30 +902,84 @@ async function checkPostRule(message) {
 const SLASH_COMMANDS = [
     {
         name: "istatistik",
-        description: "Kişisel Facebrowser istatistiklerini gösterir."
+        description: "Kişisel Facebrowser istatistiklerini ve seviyeni gösterir.",
+        options: [
+            {
+                name: "kullanici",
+                description: "İstatistiğine bakmak istediğin üye (isteğe bağlı).",
+                type: ApplicationCommandOptionType.User,
+                required: false
+            }
+        ]
+    },
+    {
+        name: "siralama",
+        description: "Sunucudaki en aktif ilk 10 üyeyi XP ve seviyeye göre sıralar."
+    },
+    {
+        name: "sunucu",
+        description: "Sunucu bilgilerini ve genel aktivite istatistiklerini gösterir."
+    },
+    {
+        name: "oylama",
+        description: "Kanalda tıklanabilir anket başlatır.",
+        options: [
+            {
+                name: "soru",
+                description: "Oylama sorusu",
+                type: ApplicationCommandOptionType.String,
+                required: true
+            },
+            {
+                name: "secenek1",
+                description: "1. seçenek",
+                type: ApplicationCommandOptionType.String,
+                required: true
+            },
+            {
+                name: "secenek2",
+                description: "2. seçenek",
+                type: ApplicationCommandOptionType.String,
+                required: true
+            },
+            {
+                name: "secenek3",
+                description: "3. seçenek (isteğe bağlı)",
+                type: ApplicationCommandOptionType.String,
+                required: false
+            },
+            {
+                name: "secenek4",
+                description: "4. seçenek (isteğe bağlı)",
+                type: ApplicationCommandOptionType.String,
+                required: false
+            },
+            {
+                name: "sure",
+                description: "Oylama süresi (saat cinsinden, varsayılan: 24)",
+                type: ApplicationCommandOptionType.Integer,
+                required: false,
+                minValue: 1,
+                maxValue: 168
+            },
+            {
+                name: "coklu",
+                description: "Birden fazla seçenek işaretlenebilsin mi?",
+                type: ApplicationCommandOptionType.Boolean,
+                required: false
+            }
+        ]
     },
     {
         name: "komutlar",
-        description: "Botun aktif komutlarını ve özelliklerini listeler."
+        description: "Kullanılabilir komutları listeler."
     }
 ];
 
 async function registerCommands() {
     for (const guild of client.guilds.cache.values()) {
         try {
-            const existingCommands = await guild.commands.fetch();
-
-            for (const commandData of SLASH_COMMANDS) {
-                const existing = existingCommands.find(
-                    command => command.name === commandData.name
-                );
-
-                if (existing) {
-                    await existing.edit(commandData);
-                } else {
-                    await guild.commands.create(commandData);
-                }
-            }
+            await guild.commands.set(SLASH_COMMANDS);
         } catch (error) {
             console.error(`${guild.name} sunucusunda komutlar kaydedilemedi:`, error);
         }
@@ -910,26 +990,30 @@ client.on("interactionCreate", async interaction => {
     if (!interaction.isChatInputCommand()) return;
 
     if (interaction.commandName === "istatistik") {
-        const stats = getUserStats(interaction.guildId, interaction.user.id);
-        const displayName = interaction.member?.displayName || interaction.user.username;
+        const targetUser = interaction.options.getUser("kullanici") || interaction.user;
+        const targetMember = interaction.guild.members.cache.get(targetUser.id);
+        const displayName = targetMember?.displayName || targetUser.username;
+        const stats = getUserStats(interaction.guildId, targetUser.id);
+        const levelInfo = getLevelInfo(stats);
+
         const embed = {
-            color: 0x3B82F6,
+            color: 0xE11D48,
             author: {
                 name: `${displayName} • Kişisel Profil`,
-                iconURL: interaction.user.displayAvatarURL({ size: 128 })
+                iconURL: targetUser.displayAvatarURL({ size: 128 })
             },
-            title: "📊 Kişisel İstatistiklerin",
-            description: `${interaction.user} • AKTİF`,
-            thumbnail: { url: interaction.user.displayAvatarURL({ size: 256 }) },
+            title: `📊 Seviye ${levelInfo.level} • ${formatStat(levelInfo.xp)} XP`,
+            description: `${targetUser}\n\`${levelInfo.bar}\` (${levelInfo.currentLevelXp}/${levelInfo.nextLevelXp} XP)`,
+            thumbnail: { url: targetUser.displayAvatarURL({ size: 256 }) },
             fields: [
-                { name: "💬 Toplam mesaj", value: `\`${formatStat(stats.messages)}\``, inline: true },
+                { name: "💬 Toplam Mesaj", value: `\`${formatStat(stats.messages)}\``, inline: true },
                 { name: "📌 Facebrowser Post", value: `\`${formatStat(stats.links)}\``, inline: true },
                 { name: "\u200B", value: "\u200B", inline: true },
-                { name: "❤️ Alınan tepki", value: `\`${formatStat(stats.reactionsReceived)}\``, inline: true },
-                { name: "👍 Verilen tepki", value: `\`${formatStat(stats.reactionsGiven)}\``, inline: true },
+                { name: "❤️ Alınan Tepki", value: `\`${formatStat(stats.reactionsReceived)}\``, inline: true },
+                { name: "👍 Verilen Tepki", value: `\`${formatStat(stats.reactionsGiven)}\``, inline: true },
                 { name: "\u200B", value: "\u200B", inline: true }
             ],
-            footer: { text: "İstatistikler botun takibe başladığı andan itibaren tutulur." },
+            footer: { text: "Facebrowser Bot • Aktivite Puan Sistemi" },
             timestamp: new Date().toISOString()
         };
 
@@ -937,35 +1021,137 @@ client.on("interactionCreate", async interaction => {
         return;
     }
 
-    if (interaction.commandName === "komutlar") {
-        const commandListText = SLASH_COMMANDS
-            .map(cmd => `\`/${cmd.name}\` — ${cmd.description}`)
-            .join("\n");
+    if (interaction.commandName === "siralama") {
+        const guildStats = userStats[interaction.guildId] || {};
+        const ranking = Object.entries(guildStats)
+            .map(([userId, stats]) => {
+                const info = getLevelInfo(stats);
+                return {
+                    userId,
+                    xp: info.xp,
+                    level: info.level
+                };
+            })
+            .filter(entry => entry.xp > 0)
+            .sort((a, b) => b.xp - a.xp)
+            .slice(0, 10);
 
-        const activeFeatures = [
-            `🤖 **AI Sohbet:** ${GEMINI_API_KEY ? "Aktif" : "Kapalı"} (${GENERAL_CHAT_ENABLED ? "Etiket + Genel Sohbet" : "Sadece Etiket"})`,
-            `📌 **Facebrowser Post Kuralı:** ${TARGET_CHANNEL_ID ? `<#${TARGET_CHANNEL_ID}> kanalında aktif` : "Ayarlanmamış"}`,
-            `💾 **İstatistik Kaydı:** ${useSupabase ? "Supabase (Kalıcı)" : "Yerel JSON"}`
-        ].join("\n");
+        const medals = ["🥇", "🥈", "🥉"];
+        const description = ranking.length
+            ? ranking
+                .map((entry, index) => {
+                    const prefix = medals[index] || `**#${index + 1}**`;
+                    return `${prefix} <@${entry.userId}> — **Sv. ${entry.level}** (\`${formatStat(entry.xp)} XP\`)`;
+                })
+                .join("\n")
+            : "Henüz sıralamaya girecek veri birikmedi.";
 
         const embed = {
-            color: 0x3B82F6,
+            color: 0xE11D48,
             author: {
-                name: `${client.user.username} • Komut Listesi`,
+                name: interaction.guild.name,
+                iconURL: interaction.guild.iconURL({ size: 128 }) || undefined
+            },
+            title: "🏆 Aktivite Sıralaması",
+            description,
+            footer: { text: "Mesaj: 2 XP • Post: 15 XP • Alınan Tepki: 5 XP • Verilen Tepki: 2 XP" },
+            timestamp: new Date().toISOString()
+        };
+
+        await interaction.reply({ embeds: [embed] });
+        return;
+    }
+
+    if (interaction.commandName === "sunucu") {
+        const guild = interaction.guild;
+        const guildStats = userStats[guild.id] || {};
+
+        let totalMessages = 0;
+        let totalPosts = 0;
+        let totalReactions = 0;
+
+        for (const stats of Object.values(guildStats)) {
+            totalMessages += Number(stats.messages || 0);
+            totalPosts += Number(stats.links || 0);
+            totalReactions += Number(stats.reactionsGiven || 0);
+        }
+
+        const createdTimestamp = Math.floor(guild.createdTimestamp / 1000);
+        const channelCount = guild.channels.cache.size;
+        const boostCount = guild.premiumSubscriptionCount || 0;
+        const boostTier = guild.premiumTier || 0;
+
+        const embed = {
+            color: 0xE11D48,
+            author: {
+                name: guild.name,
+                iconURL: guild.iconURL({ size: 128 }) || undefined
+            },
+            title: "🌐 Sunucu İstatistikleri",
+            thumbnail: guild.iconURL({ size: 256 }) ? { url: guild.iconURL({ size: 256 }) } : undefined,
+            fields: [
+                { name: "👥 Toplam Üye", value: `\`${formatStat(guild.memberCount)}\``, inline: true },
+                { name: "🚀 Boost", value: `\`Seviye ${boostTier} (${boostCount})\``, inline: true },
+                { name: "📁 Kanallar", value: `\`${formatStat(channelCount)}\``, inline: true },
+                { name: "💬 Toplam Mesaj", value: `\`${formatStat(totalMessages)}\``, inline: true },
+                { name: "📌 Facebrowser Post", value: `\`${formatStat(totalPosts)}\``, inline: true },
+                { name: "👍 Toplam Tepki", value: `\`${formatStat(totalReactions)}\``, inline: true },
+                { name: "📅 Kuruluş Tarihi", value: `<t:${createdTimestamp}:D> (<t:${createdTimestamp}:R>)`, inline: false }
+            ],
+            footer: { text: "Facebrowser Bot • Sunucu Özeti" },
+            timestamp: new Date().toISOString()
+        };
+
+        await interaction.reply({ embeds: [embed] });
+        return;
+    }
+
+    if (interaction.commandName === "oylama") {
+        const question = interaction.options.getString("soru", true).trim().slice(0, 300);
+        const optionKeys = ["secenek1", "secenek2", "secenek3", "secenek4"];
+        const answers = optionKeys
+            .map(key => interaction.options.getString(key))
+            .filter(Boolean)
+            .map(text => ({ text: text.trim().slice(0, 55) }));
+
+        const duration = interaction.options.getInteger("sure") || 24;
+        const allowMultiselect = interaction.options.getBoolean("coklu") || false;
+
+        try {
+            await interaction.reply({
+                poll: {
+                    question: { text: question },
+                    answers,
+                    duration,
+                    allowMultiselect
+                }
+            });
+        } catch (error) {
+            console.error("Oylama oluşturulamadı:", error);
+            await interaction.reply({
+                content: "Oylama başlatılamadı. Botun bu kanalda anket oluşturma izni olduğundan emin ol."
+            });
+        }
+        return;
+    }
+
+    if (interaction.commandName === "komutlar") {
+        const commandListText = SLASH_COMMANDS
+            .map(cmd => `**\`/${cmd.name}\`**\n╰ ${cmd.description}`)
+            .join("\n\n");
+
+        const embed = {
+            color: 0xE11D48,
+            author: {
+                name: client.user.username,
                 iconURL: client.user.displayAvatarURL({ size: 128 })
             },
-            title: "🛠️ Aktif Komutlar ve Özellikler",
-            fields: [
-                {
-                    name: "Slash Komutları",
-                    value: commandListText
-                },
-                {
-                    name: "Otomatik Sistemler",
-                    value: activeFeatures
-                }
-            ],
-            footer: { text: "Facebrowser Bot • Güncel komut listesi" },
+            title: "📌 Komutlar",
+            description: commandListText,
+            thumbnail: {
+                url: client.user.displayAvatarURL({ size: 256 })
+            },
+            footer: { text: `Facebrowser Bot • ${SLASH_COMMANDS.length} aktif komut` },
             timestamp: new Date().toISOString()
         };
 
