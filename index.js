@@ -2,7 +2,8 @@ const {
     Client,
     GatewayIntentBits,
     Partials,
-    PermissionFlagsBits
+    PermissionFlagsBits,
+    MessageFlags
 } = require("discord.js");
 
 const http = require("http");
@@ -706,7 +707,7 @@ client.on("interactionCreate", async interaction => {
     const stats = getUserStats(interaction.guildId, interaction.user.id);
     const embed = buildStatsEmbed(interaction, stats);
 
-    await interaction.reply({ embeds: [embed], ephemeral: true });
+    await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
 });
 
 client.on("messageDelete", message => {
