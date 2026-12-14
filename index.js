@@ -457,8 +457,13 @@ async function generateAIResponse(channel, currentMessage) {
 
         console.log(`Gemini isteği gönderiliyor: ${GEMINI_MODEL}`);
 
+        const geminiEndpoint =
+            "[https://generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/)" +
+            encodeURIComponent(GEMINI_MODEL) +
+            ":generateContent";
+
         const response = await fetchWithRetry(
-            `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){encodeURIComponent(GEMINI_MODEL)}:generateContent`,
+            geminiEndpoint,
             {
                 method: "POST",
                 headers: {
