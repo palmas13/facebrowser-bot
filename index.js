@@ -2,8 +2,7 @@ const {
     Client,
     GatewayIntentBits,
     Partials,
-    PermissionFlagsBits,
-    MessageFlags
+    PermissionFlagsBits
 } = require("discord.js");
 
 const http = require("http");
@@ -35,10 +34,6 @@ http.createServer((req, res) => {
 const DISCORD_TOKEN = process.env.DISCORD_TOKEN;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
-const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
-const SUPABASE_KEY =
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || "";
-
 const GEMINI_MODEL =
     process.env.GEMINI_MODEL || "gemini-3.6-flash";
 
@@ -50,35 +45,24 @@ const CHANNEL_COOLDOWN_MS = 90 * 1000;
 const USER_COOLDOWN_MS = 120 * 1000;
 const GLOBAL_COOLDOWN_MS = 25 * 1000;
 
+
 // ==========================================
-// KİŞİSEL İSTATİSTİKLER (SUPABASE + JSON YEDEK)
+// KİŞİSEL İSTATİSTİKLER
 // ==========================================
 
+// Render'da bu dosya yeniden deploy sırasında sıfırlanabilir.
+// Kalıcı disk veya veritabanı bağlanırsa veriler kalıcı olur.
 const STATS_FILE = path.join(__dirname, "facebrowser-stats.json");
-const SUPABASE_TABLE = "facebrowser_user_stats";
-const useSupabase = Boolean(SUPABASE_URL && SUPABASE_KEY);
-
 let userStats = {};
-const dirtyKeys = new Set();
 let statsSaveTimer = null;
 
-function loadLocalStats() {
-    try {
-        if (fs.existsSync(STATS_FILE)) {
-            userStats = JSON.parse(fs.readFileSync(STATS_FILE, "utf8"));
-        }
-    } catch (error) {
-        console.error("Yerel istatistik dosyası okunamadı:", error);
-        userStats = {};
+try {
+    if (fs.existsSync(STATS_FILE)) {
+        userStats = JSON.parse(fs.readFileSync(STATS_FILE, "utf8"));
     }
-}
-
-function saveLocalStats() {
-    try {
-        fs.writeFileSync(STATS_FILE, JSON.stringify(userStats, null, 2));
-    } catch (error) {
-        console.error("Yerel istatistikler kaydedilemedi:", error);
-    }
+} catch (error) {
+    console.error("İstatistik dosyası okunamadı:", error);
+    userStats = {};
 }
 
 function getUserStats(guildId, userId) {
@@ -94,110 +78,14 @@ function getUserStats(guildId, userId) {
     return userStats[guildId][userId];
 }
 
-async function loadStatsFromSupabase() {
-    if (!useSupabase) {
-        loadLocalStats();
-        return;
-    }
-
-    try {
-        const endpoint = `${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?select=guild_id,user_id,messages,links,reactions_given,reactions_received`;
-        const response = await fetch(endpoint, {
-            method: "GET",
-            headers: {
-                apikey: SUPABASE_KEY,
-                Authorization: `Bearer ${SUPABASE_KEY}`,
-                "Content-Type": "application/json"
-            }
-        });
-
-        if (!response.ok) {
-            const errText = await response.text();
-            throw new Error(`HTTP ${response.status}: ${errText}`);
-        }
-
-        const rows = await response.json();
-        const loaded = {};
-
-        for (const row of rows || []) {
-            if (!row.guild_id || !row.user_id) continue;
-            if (!loaded[row.guild_id]) loaded[row.guild_id] = {};
-            loaded[row.guild_id][row.user_id] = {
-                messages: Number(row.messages || 0),
-                links: Number(row.links || 0),
-                reactionsGiven: Number(row.reactions_given || 0),
-                reactionsReceived: Number(row.reactions_received || 0)
-            };
-        }
-
-        userStats = loaded;
-        console.log(`Supabase'den ${rows.length} kullanıcı istatistiği yüklendi.`);
-    } catch (error) {
-        console.error("Supabase istatistikleri yüklenemedi, yerel yedeğe geçiliyor:", error);
-        loadLocalStats();
-    }
-}
-
-async function flushStatsToSupabase(keysToFlush) {
-    if (!keysToFlush.length) return;
-
-    const payloads = [];
-    for (const key of keysToFlush) {
-        const [guildId, userId] = key.split("::");
-        const stats = userStats[guildId]?.[userId];
-        if (!stats) continue;
-
-        payloads.push({
-            guild_id: guildId,
-            user_id: userId,
-            messages: Number(stats.messages || 0),
-            links: Number(stats.links || 0),
-            reactions_given: Number(stats.reactionsGiven || 0),
-            reactions_received: Number(stats.reactionsReceived || 0),
-            updated_at: new Date().toISOString()
-        });
-    }
-
-    if (!payloads.length) return;
-
-    if (!useSupabase) {
-        saveLocalStats();
-        return;
-    }
-
-    try {
-        const endpoint = `${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?on_conflict=guild_id,user_id`;
-        const response = await fetch(endpoint, {
-            method: "POST",
-            headers: {
-                apikey: SUPABASE_KEY,
-                Authorization: `Bearer ${SUPABASE_KEY}`,
-                "Content-Type": "application/json",
-                Prefer: "resolution=merge-duplicates,return=minimal"
-            },
-            body: JSON.stringify(payloads)
-        });
-
-        if (!response.ok) {
-            const errText = await response.text();
-            throw new Error(`HTTP ${response.status}: ${errText}`);
-        }
-    } catch (error) {
-        console.error("Supabase istatistik kaydı başarısız:", error);
-        saveLocalStats();
-    }
-}
-
-function saveStatsSoon(guildId, userId) {
-    if (guildId && userId) {
-        dirtyKeys.add(`${guildId}::${userId}`);
-    }
-
+function saveStatsSoon() {
     if (statsSaveTimer) clearTimeout(statsSaveTimer);
-    statsSaveTimer = setTimeout(async () => {
-        const keys = Array.from(dirtyKeys);
-        dirtyKeys.clear();
-        await flushStatsToSupabase(keys);
+    statsSaveTimer = setTimeout(() => {
+        try {
+            fs.writeFileSync(STATS_FILE, JSON.stringify(userStats, null, 2));
+        } catch (error) {
+            console.error("İstatistikler kaydedilemedi:", error);
+        }
     }, 1000);
 }
 
@@ -205,18 +93,11 @@ function changeStat(guildId, userId, field, amount) {
     if (!guildId || !userId) return;
     const stats = getUserStats(guildId, userId);
     stats[field] = Math.max(0, (stats[field] || 0) + amount);
-    saveStatsSoon(guildId, userId);
+    saveStatsSoon();
 }
 
 function formatStat(value) {
     return Number(value || 0).toLocaleString("tr-TR");
-}
-
-function buildGeminiUrl(modelName) {
-    const scheme = "https";
-    const host = "generativelanguage.googleapis.com";
-    const basePath = "/v1beta/models/";
-    return `${scheme}://${host}${basePath}${encodeURIComponent(modelName)}:generateContent`;
 }
 
 // ==========================================
@@ -599,11 +480,9 @@ async function generateAIResponse(channel, currentMessage) {
             `Gemini isteği gönderiliyor: ${GEMINI_MODEL}`
         );
 
-        const geminiUrl = buildGeminiUrl(GEMINI_MODEL);
-
         const response = await fetchWithRetry(
 
-            geminiUrl,
+            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`,
 
             {
                 method: "POST",
@@ -907,39 +786,27 @@ async function registerStatsCommand() {
     }
 }
 
-function buildStatsEmbed(interaction, stats) {
-    const displayName = interaction.member?.displayName || interaction.user.username;
-
-    return {
-        color: 0x3B82F6,
-        author: {
-            name: `${displayName} • Kişisel Profil`,
-            iconURL: interaction.user.displayAvatarURL({ size: 128 })
-        },
-        title: "📊 Kişisel İstatistiklerin",
-        description: `${interaction.user} • AKTİF`,
-        thumbnail: { url: interaction.user.displayAvatarURL({ size: 256 }) },
-        fields: [
-            { name: "💬 Toplam Mesaj", value: `\`${formatStat(stats.messages)}\``, inline: true },
-            { name: "📌 Facebrowser Post", value: `\`${formatStat(stats.links)}\``, inline: true },
-            { name: "\u200B", value: "\u200B", inline: true },
-            { name: "❤️ Alınan Tepki", value: `\`${formatStat(stats.reactionsReceived)}\``, inline: true },
-            { name: "👍 Verilen Tepki", value: `\`${formatStat(stats.reactionsGiven)}\``, inline: true },
-            { name: "\u200B", value: "\u200B", inline: true }
-        ],
-        footer: { text: "İstatistikler botun takibe başladığı andan itibaren tutulur." },
-        timestamp: new Date().toISOString()
-    };
-}
-
 client.on("interactionCreate", async interaction => {
     if (!interaction.isChatInputCommand()) return;
     if (interaction.commandName !== "istatistik") return;
 
     const stats = getUserStats(interaction.guildId, interaction.user.id);
-    const embed = buildStatsEmbed(interaction, stats);
+    const embed = {
+        color: 0x5865F2,
+        title: "📊 Kişisel İstatistiklerin",
+        description: `${interaction.user}`,
+        thumbnail: { url: interaction.user.displayAvatarURL({ size: 256 }) },
+        fields: [
+            { name: "💬 Toplam mesaj", value: formatStat(stats.messages), inline: true },
+            { name: "🔗 Facebrowser-post linki", value: formatStat(stats.links), inline: true },
+            { name: "❤️ Alınan tepki", value: formatStat(stats.reactionsReceived), inline: true },
+            { name: "👍 Verilen tepki", value: formatStat(stats.reactionsGiven), inline: true }
+        ],
+        footer: { text: "İstatistikler botun takibe başladığı andan itibaren tutulur." },
+        timestamp: new Date().toISOString()
+    };
 
-    await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+    await interaction.reply({ embeds: [embed], ephemeral: true });
 });
 
 // Kullanıcı mesajlarına ait istatistikleri kaydet.
@@ -989,7 +856,7 @@ client.on("messageReactionRemove", async (reaction, user) => {
     }
 });
 
-client.once("ready", async () => {
+client.once("ready", () => {
 
     console.log(
         `Bot aktif! ${client.user.tag}`
@@ -1007,12 +874,7 @@ client.once("ready", async () => {
         `Post kanalı: ${TARGET_CHANNEL_ID || "Ayarlanmamış"}`
     );
 
-    console.log(
-        `İstatistik depolama: ${useSupabase ? "Supabase" : "Yerel JSON"}`
-    );
-
-    await loadStatsFromSupabase();
-    await registerStatsCommand();
+    registerStatsCommand();
 
 });
 
@@ -1174,6 +1036,3 @@ if (!DISCORD_TOKEN) {
 }
 
 client.login(DISCORD_TOKEN);
-```[cite: 2, 8]
-
-Bunu `src/index.js` içine yapıştırıp Render'da deploy bittikten sonra botu etiketleyerek ve `/istatistik` yazarak test edebilirsin. Takılan bir yer olursa logu buradan paylaş, birlikte bakalım.
