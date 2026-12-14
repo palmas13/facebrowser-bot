@@ -2,8 +2,7 @@ const {
     Client,
     GatewayIntentBits,
     Partials,
-    PermissionFlagsBits,
-    MessageFlags
+    PermissionFlagsBits
 } = require("discord.js");
 
 const http = require("http");
@@ -871,58 +870,107 @@ async function checkPostRule(message) {
 }
 
 // ==========================================
-// /İSTATİSTİK KOMUTU VE İSTATİSTİK OLAYLARI
+// SLASH KOMUTLARI VE İSTATİSTİK OLAYLARI
 // ==========================================
 
-async function registerStatsCommand() {
+const SLASH_COMMANDS = [
+    {
+        name: "istatistik",
+        description: "Kişisel Facebrowser istatistiklerini gösterir."
+    },
+    {
+        name: "komutlar",
+        description: "Botun aktif komutlarını ve özelliklerini listeler."
+    }
+];
+
+async function registerCommands() {
     for (const guild of client.guilds.cache.values()) {
         try {
-            const commands = await guild.commands.fetch();
-            const existing = commands.find(command => command.name === "istatistik");
-            const commandData = {
-                name: "istatistik",
-                description: "Kişisel Facebrowser istatistiklerini gösterir."
-            };
+            const existingCommands = await guild.commands.fetch();
 
-            if (existing) {
-                await existing.edit(commandData);
-            } else {
-                await guild.commands.create(commandData);
+            for (const commandData of SLASH_COMMANDS) {
+                const existing = existingCommands.find(
+                    command => command.name === commandData.name
+                );
+
+                if (existing) {
+                    await existing.edit(commandData);
+                } else {
+                    await guild.commands.create(commandData);
+                }
             }
         } catch (error) {
-            console.error(`${guild.name} sunucusunda /istatistik kaydedilemedi:`, error);
+            console.error(`${guild.name} sunucusunda komutlar kaydedilemedi:`, error);
         }
     }
 }
 
 client.on("interactionCreate", async interaction => {
     if (!interaction.isChatInputCommand()) return;
-    if (interaction.commandName !== "istatistik") return;
 
-    const stats = getUserStats(interaction.guildId, interaction.user.id);
-    const displayName = interaction.member?.displayName || interaction.user.username;
-    const embed = {
-        color: 0x3B82F6,
-        author: {
-            name: `${displayName} • Kişisel Profil`,
-            iconURL: interaction.user.displayAvatarURL({ size: 128 })
-        },
-        title: "📊 Kişisel İstatistiklerin",
-        description: `${interaction.user} • AKTİF`,
-        thumbnail: { url: interaction.user.displayAvatarURL({ size: 256 }) },
-        fields: [
-            { name: "💬 Toplam mesaj", value: `\`${formatStat(stats.messages)}\``, inline: true },
-            { name: "📌 Facebrowser Post", value: `\`${formatStat(stats.links)}\``, inline: true },
-            { name: "\u200B", value: "\u200B", inline: true },
-            { name: "❤️ Alınan tepki", value: `\`${formatStat(stats.reactionsReceived)}\``, inline: true },
-            { name: "👍 Verilen tepki", value: `\`${formatStat(stats.reactionsGiven)}\``, inline: true },
-            { name: "\u200B", value: "\u200B", inline: true }
-        ],
-        footer: { text: "İstatistikler botun takibe başladığı andan itibaren tutulur." },
-        timestamp: new Date().toISOString()
-    };
+    if (interaction.commandName === "istatistik") {
+        const stats = getUserStats(interaction.guildId, interaction.user.id);
+        const displayName = interaction.member?.displayName || interaction.user.username;
+        const embed = {
+            color: 0x3B82F6,
+            author: {
+                name: `${displayName} • Kişisel Profil`,
+                iconURL: interaction.user.displayAvatarURL({ size: 128 })
+            },
+            title: "📊 Kişisel İstatistiklerin",
+            description: `${interaction.user} • AKTİF`,
+            thumbnail: { url: interaction.user.displayAvatarURL({ size: 256 }) },
+            fields: [
+                { name: "💬 Toplam mesaj", value: `\`${formatStat(stats.messages)}\``, inline: true },
+                { name: "📌 Facebrowser Post", value: `\`${formatStat(stats.links)}\``, inline: true },
+                { name: "\u200B", value: "\u200B", inline: true },
+                { name: "❤️ Alınan tepki", value: `\`${formatStat(stats.reactionsReceived)}\``, inline: true },
+                { name: "👍 Verilen tepki", value: `\`${formatStat(stats.reactionsGiven)}\``, inline: true },
+                { name: "\u200B", value: "\u200B", inline: true }
+            ],
+            footer: { text: "İstatistikler botun takibe başladığı andan itibaren tutulur." },
+            timestamp: new Date().toISOString()
+        };
 
-    await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+        await interaction.reply({ embeds: [embed] });
+        return;
+    }
+
+    if (interaction.commandName === "komutlar") {
+        const commandListText = SLASH_COMMANDS
+            .map(cmd => `\`/${cmd.name}\` — ${cmd.description}`)
+            .join("\n");
+
+        const activeFeatures = [
+            `🤖 **AI Sohbet:** ${GEMINI_API_KEY ? "Aktif" : "Kapalı"} (${GENERAL_CHAT_ENABLED ? "Etiket + Genel Sohbet" : "Sadece Etiket"})`,
+            `📌 **Facebrowser Post Kuralı:** ${TARGET_CHANNEL_ID ? `<#${TARGET_CHANNEL_ID}> kanalında aktif` : "Ayarlanmamış"}`,
+            `💾 **İstatistik Kaydı:** ${useSupabase ? "Supabase (Kalıcı)" : "Yerel JSON"}`
+        ].join("\n");
+
+        const embed = {
+            color: 0x3B82F6,
+            author: {
+                name: `${client.user.username} • Komut Listesi`,
+                iconURL: client.user.displayAvatarURL({ size: 128 })
+            },
+            title: "🛠️ Aktif Komutlar ve Özellikler",
+            fields: [
+                {
+                    name: "Slash Komutları",
+                    value: commandListText
+                },
+                {
+                    name: "Otomatik Sistemler",
+                    value: activeFeatures
+                }
+            ],
+            footer: { text: "Facebrowser Bot • Güncel komut listesi" },
+            timestamp: new Date().toISOString()
+        };
+
+        await interaction.reply({ embeds: [embed] });
+    }
 });
 
 // Verilen ve alınan tepkileri takip et.
@@ -985,7 +1033,7 @@ client.once("ready", async () => {
     );
 
     await loadStatsFromSupabase();
-    await registerStatsCommand();
+    await registerCommands();
 
 });
 
