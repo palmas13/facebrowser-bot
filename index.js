@@ -720,7 +720,7 @@ async function generateAIResponse(channel, currentMessage) {
 
 // ==========================================
 // FACEBROWSER POST KURALI
-// SON 10 GÖNDERİDEN EN AZ 5 TANESİNE TEPKİ
+// DİĞER ÜYELERİN SON 10 GÖNDERİSİNDEN EN AZ 8 TANESİNE TEPKİ
 // ==========================================
 
 async function checkPostRule(message) {
@@ -736,13 +736,16 @@ async function checkPostRule(message) {
 
         const fetched =
             await message.channel.messages.fetch({
-                limit: 11
+                limit: 30
             });
 
         const recentMessages =
             Array.from(fetched.values())
                 .filter(
-                    msg => msg.id !== message.id
+                    msg =>
+                        msg.id !== message.id &&
+                        msg.author.id !== message.author.id &&
+                        !msg.author.bot
                 )
                 .sort(
                     (a, b) =>
@@ -750,16 +753,12 @@ async function checkPostRule(message) {
                 )
                 .slice(0, 10);
 
+        const requiredReactions = Math.min(8, recentMessages.length);
+
         let reactedCount = 0;
         let checkableMessageCount = 0;
 
         for (const targetMsg of recentMessages) {
-
-            if (
-                targetMsg.author.id === message.author.id
-            ) {
-                continue;
-            }
 
             let reactionCheckPossible = true;
 
@@ -811,11 +810,11 @@ async function checkPostRule(message) {
             }
         }
 
-        if (reactedCount >= 5) {
+        if (reactedCount >= requiredReactions) {
 
             console.log(
                 `✓ ${message.author.tag} post kuralına uydu. ` +
-                `(${reactedCount}/${checkableMessageCount} reaksiyon)`
+                `(${reactedCount}/${requiredReactions} reaksiyon)`
             );
 
             return true;
@@ -842,8 +841,8 @@ async function checkPostRule(message) {
                 "Paylaştığın post silindi!\n" +
                 "Kendi postunu atmadan önce <#" +
                 TARGET_CHANNEL_ID +
-                "> kanalındaki son 10 mesajdan en az 5 tanesine tepki vermelisin.\n\n" +
-                `Mevcut tepkin: ${reactedCount}/5`
+                `> kanalındaki diğer üyelerin son 10 mesajından en az ${requiredReactions} tanesine tepki vermelisin.\n\n` +
+                `Mevcut tepkin: ${reactedCount}/${requiredReactions}`
 
             );
 
@@ -857,7 +856,7 @@ async function checkPostRule(message) {
 
         console.log(
             `❌ ${message.author.tag} post kuralını geçemedi. ` +
-            `(${reactedCount}/5)`
+            `(${reactedCount}/${requiredReactions})`
         );
 
         return false;
