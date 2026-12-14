@@ -45,6 +45,9 @@ const GEMINI_MODEL =
 const GENERAL_CHAT_ENABLED =
     process.env.GENERAL_CHAT_ENABLED !== "false";
 
+// Tema rengi (Koyu Kızıl)
+const THEME_COLOR = 0xB91C1C;
+
 // Sohbet bekleme süreleri
 const CHANNEL_COOLDOWN_MS = 90 * 1000;
 const USER_COOLDOWN_MS = 120 * 1000;
@@ -116,8 +119,8 @@ function getLevelInfo(stats) {
     const xp = calculateXP(stats);
     const level = Math.floor(xp / XP_PER_LEVEL) + 1;
     const currentLevelXp = xp % XP_PER_LEVEL;
-    const filledSlots = Math.round((currentLevelXp / XP_PER_LEVEL) * 10);
-    const bar = "▰".repeat(filledSlots) + "▱".repeat(10 - filledSlots);
+    const filledSlots = Math.round((currentLevelXp / XP_PER_LEVEL) * 12);
+    const bar = "█".repeat(filledSlots) + "░".repeat(12 - filledSlots);
 
     return {
         xp,
@@ -366,8 +369,6 @@ function trimForDiscord(text) {
         : cleaned;
 }
 
-// Botun kanalda yazma izni var mı?
-
 function canBotSpeakInChannel(channel, guild) {
 
     const botMember = guild.members.me;
@@ -389,8 +390,6 @@ function canBotSpeakInChannel(channel, guild) {
     ]);
 }
 
-// Genel sohbete katılma kararı
-
 function shouldJoinConversation(message) {
 
     const content = message.content.trim();
@@ -408,16 +407,12 @@ function shouldJoinConversation(message) {
     const hasConversationSignal =
         /[?؟]|sence|ne düşünüyorsun|ne diyorsun|sizce|neden|nasıl|hangi|kim|ne haber|naber|nasılsın|harbi|gerçekten|bence/i.test(content);
 
-    // Sorulara katılma ihtimali daha yüksek.
     if (hasConversationSignal) {
         return Math.random() < 0.16;
     }
 
-    // Normal mesajlara çok nadir katılır.
     return Math.random() < 0.025;
 }
-
-// Bekleme süresi kontrolü
 
 function isOnCooldown(message) {
 
@@ -443,8 +438,6 @@ function isOnCooldown(message) {
 
     return false;
 }
-
-// Cevap verildiğinde süreleri kaydet
 
 function markReply(message) {
 
@@ -550,8 +543,6 @@ async function generateAIResponse(channel, currentMessage) {
             const last =
                 contents[contents.length - 1];
 
-            // Aynı roldeki mesajları birleştir.
-
             if (last && last.role === role) {
 
                 last.parts[0].text += "\n" + text;
@@ -569,8 +560,6 @@ async function generateAIResponse(channel, currentMessage) {
 
             }
         }
-
-        // Mevcut mesaj geçmişte bulunmuyorsa ekle.
 
         if (
             !orderedMessages.some(
@@ -597,8 +586,6 @@ async function generateAIResponse(channel, currentMessage) {
 
             }
         }
-
-        // Gemini ilk mesajı user rolünde bekler.
 
         while (
             contents.length &&
@@ -685,7 +672,6 @@ async function generateAIResponse(channel, currentMessage) {
                 JSON.stringify(data, null, 2)
             );
 
-            // Ücretli servise geçiş yapılmaz.
             return null;
         }
 
@@ -702,7 +688,6 @@ async function generateAIResponse(channel, currentMessage) {
             .join("")
             .trim();
 
-        // İngilizce teknik hata mesajlarını kullanıcıya gönderme.
         if (/^network glitched earlier/i.test(answer)) {
             console.error("Gemini geçersiz teknik cevap üretti.");
             return null;
@@ -770,7 +755,6 @@ async function checkPostRule(message) {
 
         for (const targetMsg of recentMessages) {
 
-            // Kendi mesajlarına tepki vermesi gerekmiyor.
             if (
                 targetMsg.author.id === message.author.id
             ) {
@@ -778,10 +762,7 @@ async function checkPostRule(message) {
             }
 
             let reactionCheckPossible = true;
-            let userReacted = false;
 
-            // Mesajda hiç tepki yoksa kullanıcı bu mesaja
-            // tepki vermemiş kabul edilir.
             if (targetMsg.reactions.cache.size === 0) {
 
                 checkableMessageCount++;
@@ -804,7 +785,6 @@ async function checkPostRule(message) {
                             users.has(message.author.id)
                         ) {
 
-                            userReacted = true;
                             reactedCount++;
 
                             break;
@@ -831,7 +811,6 @@ async function checkPostRule(message) {
             }
         }
 
-        // Son 10 mesajdan en az 5 tanesine tepki verildiyse başarılı.
         if (reactedCount >= 5) {
 
             console.log(
@@ -842,7 +821,6 @@ async function checkPostRule(message) {
             return true;
         }
 
-        // 5 reaksiyon yoksa post silinir.
         try {
 
             await message.delete();
@@ -997,23 +975,26 @@ client.on("interactionCreate", async interaction => {
         const levelInfo = getLevelInfo(stats);
 
         const embed = {
-            color: 0xE11D48,
+            color: THEME_COLOR,
             author: {
-                name: `${displayName} • Kişisel Profil`,
+                name: `${displayName}  •  PROFİL`,
                 iconURL: targetUser.displayAvatarURL({ size: 128 })
             },
-            title: `📊 Seviye ${levelInfo.level} • ${formatStat(levelInfo.xp)} XP`,
-            description: `${targetUser}\n\`${levelInfo.bar}\` (${levelInfo.currentLevelXp}/${levelInfo.nextLevelXp} XP)`,
+            description: [
+                `${targetUser}`,
+                `> **Seviye ${levelInfo.level}**  ┃  \`${formatStat(levelInfo.xp)} XP\``,
+                `> \`${levelInfo.bar}\`  ${levelInfo.currentLevelXp}/${levelInfo.nextLevelXp}`
+            ].join("\n"),
             thumbnail: { url: targetUser.displayAvatarURL({ size: 256 }) },
             fields: [
-                { name: "💬 Toplam Mesaj", value: `\`${formatStat(stats.messages)}\``, inline: true },
-                { name: "📌 Facebrowser Post", value: `\`${formatStat(stats.links)}\``, inline: true },
+                { name: "▸ Mesaj", value: `\`${formatStat(stats.messages)}\``, inline: true },
+                { name: "▸ Facebrowser Post", value: `\`${formatStat(stats.links)}\``, inline: true },
                 { name: "\u200B", value: "\u200B", inline: true },
-                { name: "❤️ Alınan Tepki", value: `\`${formatStat(stats.reactionsReceived)}\``, inline: true },
-                { name: "👍 Verilen Tepki", value: `\`${formatStat(stats.reactionsGiven)}\``, inline: true },
+                { name: "▸ Alınan Tepki", value: `\`${formatStat(stats.reactionsReceived)}\``, inline: true },
+                { name: "▸ Verilen Tepki", value: `\`${formatStat(stats.reactionsGiven)}\``, inline: true },
                 { name: "\u200B", value: "\u200B", inline: true }
             ],
-            footer: { text: "Facebrowser Bot • Aktivite Puan Sistemi" },
+            footer: { text: "Facebrowser  •  Aktivite Profili" },
             timestamp: new Date().toISOString()
         };
 
@@ -1036,25 +1017,23 @@ client.on("interactionCreate", async interaction => {
             .sort((a, b) => b.xp - a.xp)
             .slice(0, 10);
 
-        const medals = ["🥇", "🥈", "🥉"];
         const description = ranking.length
             ? ranking
                 .map((entry, index) => {
-                    const prefix = medals[index] || `**#${index + 1}**`;
-                    return `${prefix} <@${entry.userId}> — **Sv. ${entry.level}** (\`${formatStat(entry.xp)} XP\`)`;
+                    const rank = String(index + 1).padStart(2, "0");
+                    return `\`${rank}\` ┃ <@${entry.userId}> — **Sv. ${entry.level}**  •  \`${formatStat(entry.xp)} XP\``;
                 })
                 .join("\n")
             : "Henüz sıralamaya girecek veri birikmedi.";
 
         const embed = {
-            color: 0xE11D48,
+            color: THEME_COLOR,
             author: {
-                name: interaction.guild.name,
+                name: `${interaction.guild.name}  •  LİDERLİK TABLOSU`,
                 iconURL: interaction.guild.iconURL({ size: 128 }) || undefined
             },
-            title: "🏆 Aktivite Sıralaması",
             description,
-            footer: { text: "Mesaj: 2 XP • Post: 15 XP • Alınan Tepki: 5 XP • Verilen Tepki: 2 XP" },
+            footer: { text: "Mesaj 2 XP  •  Post 15 XP  •  Alınan Tepki 5 XP  •  Verilen Tepki 2 XP" },
             timestamp: new Date().toISOString()
         };
 
@@ -1082,23 +1061,22 @@ client.on("interactionCreate", async interaction => {
         const boostTier = guild.premiumTier || 0;
 
         const embed = {
-            color: 0xE11D48,
+            color: THEME_COLOR,
             author: {
-                name: guild.name,
+                name: `${guild.name}  •  SUNUCU ÖZETİ`,
                 iconURL: guild.iconURL({ size: 128 }) || undefined
             },
-            title: "🌐 Sunucu İstatistikleri",
+            description: `> Kuruluş: <t:${createdTimestamp}:D> (<t:${createdTimestamp}:R>)`,
             thumbnail: guild.iconURL({ size: 256 }) ? { url: guild.iconURL({ size: 256 }) } : undefined,
             fields: [
-                { name: "👥 Toplam Üye", value: `\`${formatStat(guild.memberCount)}\``, inline: true },
-                { name: "🚀 Boost", value: `\`Seviye ${boostTier} (${boostCount})\``, inline: true },
-                { name: "📁 Kanallar", value: `\`${formatStat(channelCount)}\``, inline: true },
-                { name: "💬 Toplam Mesaj", value: `\`${formatStat(totalMessages)}\``, inline: true },
-                { name: "📌 Facebrowser Post", value: `\`${formatStat(totalPosts)}\``, inline: true },
-                { name: "👍 Toplam Tepki", value: `\`${formatStat(totalReactions)}\``, inline: true },
-                { name: "📅 Kuruluş Tarihi", value: `<t:${createdTimestamp}:D> (<t:${createdTimestamp}:R>)`, inline: false }
+                { name: "▸ Üye", value: `\`${formatStat(guild.memberCount)}\``, inline: true },
+                { name: "▸ Kanal", value: `\`${formatStat(channelCount)}\``, inline: true },
+                { name: "▸ Boost", value: `\`Sv. ${boostTier} (${boostCount})\``, inline: true },
+                { name: "▸ Toplam Mesaj", value: `\`${formatStat(totalMessages)}\``, inline: true },
+                { name: "▸ Facebrowser Post", value: `\`${formatStat(totalPosts)}\``, inline: true },
+                { name: "▸ Toplam Tepki", value: `\`${formatStat(totalReactions)}\``, inline: true }
             ],
-            footer: { text: "Facebrowser Bot • Sunucu Özeti" },
+            footer: { text: "Facebrowser  •  Sunucu İstatistikleri" },
             timestamp: new Date().toISOString()
         };
 
@@ -1137,21 +1115,20 @@ client.on("interactionCreate", async interaction => {
 
     if (interaction.commandName === "komutlar") {
         const commandListText = SLASH_COMMANDS
-            .map(cmd => `**\`/${cmd.name}\`**\n╰ ${cmd.description}`)
+            .map(cmd => `▸ **\`/${cmd.name}\`**\n> ${cmd.description}`)
             .join("\n\n");
 
         const embed = {
-            color: 0xE11D48,
+            color: THEME_COLOR,
             author: {
-                name: client.user.username,
+                name: `${client.user.username}  •  KOMUTLAR`,
                 iconURL: client.user.displayAvatarURL({ size: 128 })
             },
-            title: "📌 Komutlar",
             description: commandListText,
             thumbnail: {
                 url: client.user.displayAvatarURL({ size: 256 })
             },
-            footer: { text: `Facebrowser Bot • ${SLASH_COMMANDS.length} aktif komut` },
+            footer: { text: `Facebrowser  •  ${SLASH_COMMANDS.length} komut` },
             timestamp: new Date().toISOString()
         };
 
@@ -1234,14 +1211,11 @@ client.on("messageCreate", async (message) => {
 
     try {
 
-        // Önce post kuralını kontrol et.
-
         const postRulePassed =
             await checkPostRule(message);
 
         if (!postRulePassed) return;
 
-        // Mesaj ve kanal link istatistiklerini kaydet.
         changeStat(message.guild.id, message.author.id, "messages", 1);
 
         if (TARGET_CHANNEL_ID && message.channel.id === TARGET_CHANNEL_ID) {
@@ -1259,10 +1233,6 @@ client.on("messageCreate", async (message) => {
 
         const isMentioned =
             message.mentions.has(client.user);
-
-        // ======================================
-        // BOT ETİKETLENİRSE
-        // ======================================
 
         if (isMentioned) {
 
@@ -1315,16 +1285,10 @@ client.on("messageCreate", async (message) => {
             return;
         }
 
-        // ======================================
-        // GENEL SOHBET
-        // ======================================
-
         if (!GENERAL_CHAT_ENABLED) return;
 
-        // Thread kanallarında otomatik konuşma yok.
         if (message.channel.isThread?.()) return;
 
-        // Botun kanalda yazma izni olmalı.
         if (
             !canBotSpeakInChannel(
                 message.channel,
@@ -1334,10 +1298,8 @@ client.on("messageCreate", async (message) => {
             return;
         }
 
-        // Konuşmaya katılmalı mı?
         if (!shouldJoinConversation(message)) return;
 
-        // Spam koruması.
         if (isOnCooldown(message)) return;
 
         markReply(message);
