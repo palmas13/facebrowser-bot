@@ -6,6 +6,8 @@ const {
 } = require("discord.js");
 
 const http = require("http");
+const fs = require("fs");
+const path = require("path");
 
 // ==========================================
 // RENDER SUNUCUSU
@@ -42,6 +44,61 @@ const GENERAL_CHAT_ENABLED =
 const CHANNEL_COOLDOWN_MS = 90 * 1000;
 const USER_COOLDOWN_MS = 120 * 1000;
 const GLOBAL_COOLDOWN_MS = 25 * 1000;
+
+
+// ==========================================
+// KİŞİSEL İSTATİSTİKLER
+// ==========================================
+
+// Render'da bu dosya yeniden deploy sırasında sıfırlanabilir.
+// Kalıcı disk veya veritabanı bağlanırsa veriler kalıcı olur.
+const STATS_FILE = path.join(__dirname, "facebrowser-stats.json");
+let userStats = {};
+let statsSaveTimer = null;
+
+try {
+    if (fs.existsSync(STATS_FILE)) {
+        userStats = JSON.parse(fs.readFileSync(STATS_FILE, "utf8"));
+    }
+} catch (error) {
+    console.error("İstatistik dosyası okunamadı:", error);
+    userStats = {};
+}
+
+function getUserStats(guildId, userId) {
+    if (!userStats[guildId]) userStats[guildId] = {};
+    if (!userStats[guildId][userId]) {
+        userStats[guildId][userId] = {
+            messages: 0,
+            links: 0,
+            reactionsGiven: 0,
+            reactionsReceived: 0
+        };
+    }
+    return userStats[guildId][userId];
+}
+
+function saveStatsSoon() {
+    if (statsSaveTimer) clearTimeout(statsSaveTimer);
+    statsSaveTimer = setTimeout(() => {
+        try {
+            fs.writeFileSync(STATS_FILE, JSON.stringify(userStats, null, 2));
+        } catch (error) {
+            console.error("İstatistikler kaydedilemedi:", error);
+        }
+    }, 1000);
+}
+
+function changeStat(guildId, userId, field, amount) {
+    if (!guildId || !userId) return;
+    const stats = getUserStats(guildId, userId);
+    stats[field] = Math.max(0, (stats[field] || 0) + amount);
+    saveStatsSoon();
+}
+
+function formatStat(value) {
+    return Number(value || 0).toLocaleString("tr-TR");
+}
 
 // ==========================================
 // FACEBROWSER KİŞİLİĞİ
@@ -121,6 +178,7 @@ Bir Discord arkadaşının vereceği doğal cevabı ver.
 // ==========================================
 
 const client = new Client({
+
     intents: [
         GatewayIntentBits.Guilds,
         GatewayIntentBits.GuildMessages,
@@ -134,6 +192,7 @@ const client = new Client({
         Partials.Reaction,
         Partials.User
     ]
+
 });
 
 // ==========================================
@@ -150,6 +209,7 @@ let globalLastReply = 0;
 // ==========================================
 
 function trimForDiscord(text) {
+
     const cleaned = String(text || "").trim();
 
     if (!cleaned) {
@@ -164,13 +224,15 @@ function trimForDiscord(text) {
 // Botun kanalda yazma izni var mı?
 
 function canBotSpeakInChannel(channel, guild) {
+
     const botMember = guild.members.me;
 
     if (!botMember || !channel.permissionsFor) {
         return false;
     }
 
-    const permissions = channel.permissionsFor(botMember);
+    const permissions =
+        channel.permissionsFor(botMember);
 
     if (!permissions) {
         return false;
@@ -185,29 +247,35 @@ function canBotSpeakInChannel(channel, guild) {
 // Genel sohbete katılma kararı
 
 function shouldJoinConversation(message) {
+
     const content = message.content.trim();
 
     if (content.length < 8 || content.length > 700) {
         return false;
     }
 
-    if (/https?:\/\/|discord\.gg\/|<@&?\d+>|```/.test(content)) {
+    if (
+        /https?:\/\/|discord\.gg\/|<@&?\d+>|```/.test(content)
+    ) {
         return false;
     }
 
     const hasConversationSignal =
         /[?؟]|sence|ne düşünüyorsun|ne diyorsun|sizce|neden|nasıl|hangi|kim|ne haber|naber|nasılsın|harbi|gerçekten|bence/i.test(content);
 
+    // Sorulara katılma ihtimali daha yüksek.
     if (hasConversationSignal) {
         return Math.random() < 0.16;
     }
 
+    // Normal mesajlara çok nadir katılır.
     return Math.random() < 0.025;
 }
 
 // Bekleme süresi kontrolü
 
 function isOnCooldown(message) {
+
     const now = Date.now();
 
     const channelTime =
@@ -234,12 +302,20 @@ function isOnCooldown(message) {
 // Cevap verildiğinde süreleri kaydet
 
 function markReply(message) {
+
     const now = Date.now();
 
     globalLastReply = now;
 
-    channelLastReply.set(message.channel.id, now);
-    userLastReply.set(message.author.id, now);
+    channelLastReply.set(
+        message.channel.id,
+        now
+    );
+
+    userLastReply.set(
+        message.author.id,
+        now
+    );
 }
 
 // ==========================================
@@ -285,7 +361,9 @@ async function fetchWithRetry(url, options) {
 }
 
 async function generateAIResponse(channel, currentMessage) {
+
     if (!GEMINI_API_KEY) {
+
         console.error(
             "GEMINI_API_KEY Render Environment içinde bulunamadı."
         );
@@ -294,21 +372,28 @@ async function generateAIResponse(channel, currentMessage) {
     }
 
     try {
+
         const fetchedMessages =
-            await channel.messages.fetch({ limit: 6 });
+            await channel.messages.fetch({
+                limit: 6
+            });
 
         const orderedMessages =
             Array.from(fetchedMessages.values())
-                .sort((a, b) =>
-                    a.createdTimestamp - b.createdTimestamp
+                .sort(
+                    (a, b) =>
+                        a.createdTimestamp - b.createdTimestamp
                 )
-                .filter(msg =>
-                    msg.content && msg.content.trim()
+                .filter(
+                    msg =>
+                        msg.content &&
+                        msg.content.trim()
                 );
 
         const contents = [];
 
         for (const msg of orderedMessages) {
+
             const role =
                 msg.author.id === client.user.id
                     ? "model"
@@ -317,35 +402,54 @@ async function generateAIResponse(channel, currentMessage) {
             const text =
                 `${msg.author.username}: ${msg.content.trim()}`;
 
-            const last = contents[contents.length - 1];
+            const last =
+                contents[contents.length - 1];
+
+            // Aynı roldeki mesajları birleştir.
 
             if (last && last.role === role) {
+
                 last.parts[0].text += "\n" + text;
+
             } else {
+
                 contents.push({
                     role: role,
-                    parts: [{ text: text }]
+                    parts: [
+                        {
+                            text: text
+                        }
+                    ]
                 });
+
             }
         }
 
         // Mevcut mesaj geçmişte bulunmuyorsa ekle.
 
-        if (!orderedMessages.some(
-            msg => msg.id === currentMessage.id
-        )) {
+        if (
+            !orderedMessages.some(
+                msg => msg.id === currentMessage.id
+            )
+        ) {
+
             const text =
                 `${currentMessage.author.username}: ${currentMessage.content.trim()}`;
 
-            const last = contents[contents.length - 1];
+            const last =
+                contents[contents.length - 1];
 
             if (last && last.role === "user") {
+
                 last.parts[0].text += "\n" + text;
+
             } else {
+
                 contents.push({
                     role: "user",
                     parts: [{ text }]
                 });
+
             }
         }
 
@@ -359,19 +463,27 @@ async function generateAIResponse(channel, currentMessage) {
         }
 
         if (!contents.length) {
+
             contents.push({
                 role: "user",
-                parts: [{
-                    text:
-                        `${currentMessage.author.username}: ${currentMessage.content}`
-                }]
+                parts: [
+                    {
+                        text:
+                            `${currentMessage.author.username}: ${currentMessage.content}`
+                    }
+                ]
             });
+
         }
 
-        console.log(`Gemini isteği gönderiliyor: ${GEMINI_MODEL}`);
+        console.log(
+            `Gemini isteği gönderiliyor: ${GEMINI_MODEL}`
+        );
 
         const response = await fetchWithRetry(
+
             `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`,
+
             {
                 method: "POST",
 
@@ -382,7 +494,11 @@ async function generateAIResponse(channel, currentMessage) {
 
                 body: JSON.stringify({
                     systemInstruction: {
-                        parts: [{ text: SYSTEM_PROMPT }]
+                        parts: [
+                            {
+                                text: SYSTEM_PROMPT
+                            }
+                        ]
                     },
 
                     contents: contents,
@@ -403,16 +519,26 @@ async function generateAIResponse(channel, currentMessage) {
         let data;
 
         try {
+
             data = JSON.parse(rawText);
+
         } catch {
-            console.error("Gemini JSON olmayan cevap verdi:", rawText);
+
+            console.error(
+                "Gemini JSON olmayan cevap verdi:",
+                rawText
+            );
+
             return null;
         }
 
         if (!response.ok) {
+
             console.error("GEMINI API HATASI");
             console.error("Status:", response.status);
-            console.error(JSON.stringify(data, null, 2));
+            console.error(
+                JSON.stringify(data, null, 2)
+            );
 
             // Ücretli servise geçiş yapılmaz.
             return null;
@@ -431,12 +557,14 @@ async function generateAIResponse(channel, currentMessage) {
             .join("")
             .trim();
 
+        // İngilizce teknik hata mesajlarını kullanıcıya gönderme.
         if (/^network glitched earlier/i.test(answer)) {
             console.error("Gemini geçersiz teknik cevap üretti.");
             return null;
         }
 
         if (!answer) {
+
             console.error(
                 "Gemini boş cevap verdi:",
                 JSON.stringify(data, null, 2)
@@ -450,7 +578,12 @@ async function generateAIResponse(channel, currentMessage) {
         return trimForDiscord(answer);
 
     } catch (error) {
-        console.error("Gemini bağlantı hatası:", error);
+
+        console.error(
+            "Gemini bağlantı hatası:",
+            error
+        );
+
         return null;
     }
 }
@@ -461,6 +594,7 @@ async function generateAIResponse(channel, currentMessage) {
 // ==========================================
 
 async function checkPostRule(message) {
+
     if (
         !TARGET_CHANNEL_ID ||
         message.channel.id !== TARGET_CHANNEL_ID
@@ -469,14 +603,20 @@ async function checkPostRule(message) {
     }
 
     try {
+
         const fetched =
-            await message.channel.messages.fetch({ limit: 11 });
+            await message.channel.messages.fetch({
+                limit: 11
+            });
 
         const recentMessages =
             Array.from(fetched.values())
-                .filter(msg => msg.id !== message.id)
-                .sort((a, b) =>
-                    b.createdTimestamp - a.createdTimestamp
+                .filter(
+                    msg => msg.id !== message.id
+                )
+                .sort(
+                    (a, b) =>
+                        b.createdTimestamp - a.createdTimestamp
                 )
                 .slice(0, 10);
 
@@ -484,30 +624,54 @@ async function checkPostRule(message) {
         let checkableMessageCount = 0;
 
         for (const targetMsg of recentMessages) {
+
             // Kendi mesajlarına tepki vermesi gerekmiyor.
-            if (targetMsg.author.id === message.author.id) {
+            if (
+                targetMsg.author.id === message.author.id
+            ) {
                 continue;
             }
 
             let reactionCheckPossible = true;
+            let userReacted = false;
 
             // Mesajda hiç tepki yoksa kullanıcı bu mesaja
             // tepki vermemiş kabul edilir.
             if (targetMsg.reactions.cache.size === 0) {
+
                 checkableMessageCount++;
+
             } else {
-                for (const reaction of targetMsg.reactions.cache.values()) {
+
+                for (
+                    const reaction of
+                    targetMsg.reactions.cache.values()
+                ) {
+
                     try {
-                        const users = await reaction.users.fetch();
+
+                        const users =
+                            await reaction.users.fetch();
 
                         checkableMessageCount++;
 
-                        if (users.has(message.author.id)) {
+                        if (
+                            users.has(message.author.id)
+                        ) {
+
+                            userReacted = true;
                             reactedCount++;
+
                             break;
                         }
 
                     } catch (error) {
+
+                        /*
+                         * Bu mesajın reaksiyonları Discord tarafından
+                         * kontrol edilemiyorsa bu mesajı değerlendirmeye
+                         * katmıyoruz.
+                         */
                         reactionCheckPossible = false;
 
                         console.log(
@@ -529,6 +693,7 @@ async function checkPostRule(message) {
 
         // Son 10 mesajdan en az 5 tanesine tepki verildiyse başarılı.
         if (reactedCount >= 5) {
+
             console.log(
                 `✓ ${message.author.tag} post kuralına uydu. ` +
                 `(${reactedCount}/${checkableMessageCount} reaksiyon)`
@@ -539,24 +704,37 @@ async function checkPostRule(message) {
 
         // 5 reaksiyon yoksa post silinir.
         try {
+
             await message.delete();
+
         } catch (error) {
-            console.error("Mesaj silinemedi:", error);
+
+            console.error(
+                "Mesaj silinemedi:",
+                error
+            );
+
         }
 
         try {
+
             await message.author.send(
+
                 "❌ **Facebrowser Kuralı**\n\n" +
                 "Paylaştığın post silindi!\n" +
                 "Kendi postunu atmadan önce <#" +
                 TARGET_CHANNEL_ID +
                 "> kanalındaki son 10 mesajdan en az 5 tanesine tepki vermelisin.\n\n" +
                 `Mevcut tepkin: ${reactedCount}/5`
+
             );
+
         } catch {
+
             console.log(
                 `${message.author.tag} kullanıcısına DM gönderilemedi.`
             );
+
         }
 
         console.log(
@@ -567,7 +745,11 @@ async function checkPostRule(message) {
         return false;
 
     } catch (error) {
-        console.error("Post kanalı kontrol hatası:", error);
+
+        console.error(
+            "Post kanalı kontrol hatası:",
+            error
+        );
 
         // Kontrol sisteminde genel bir hata olursa
         // kullanıcının mesajını silme.
@@ -579,9 +761,110 @@ async function checkPostRule(message) {
 // BOT HAZIR
 // ==========================================
 
+// ==========================================
+// /İSTATİSTİK KOMUTU
+// ==========================================
+
+async function registerStatsCommand() {
+    for (const guild of client.guilds.cache.values()) {
+        try {
+            const commands = await guild.commands.fetch();
+            const existing = commands.find(command => command.name === "istatistik");
+            const commandData = {
+                name: "istatistik",
+                description: "Kişisel Facebrowser istatistiklerini gösterir."
+            };
+
+            if (existing) {
+                await existing.edit(commandData);
+            } else {
+                await guild.commands.create(commandData);
+            }
+        } catch (error) {
+            console.error(`${guild.name} sunucusunda /istatistik kaydedilemedi:`, error);
+        }
+    }
+}
+
+client.on("interactionCreate", async interaction => {
+    if (!interaction.isChatInputCommand()) return;
+    if (interaction.commandName !== "istatistik") return;
+
+    const stats = getUserStats(interaction.guildId, interaction.user.id);
+    const embed = {
+        color: 0x5865F2,
+        title: "📊 Kişisel İstatistiklerin",
+        description: `${interaction.user}`,
+        thumbnail: { url: interaction.user.displayAvatarURL({ size: 256 }) },
+        fields: [
+            { name: "💬 Toplam mesaj", value: formatStat(stats.messages), inline: true },
+            { name: "🔗 Facebrowser-post linki", value: formatStat(stats.links), inline: true },
+            { name: "❤️ Alınan tepki", value: formatStat(stats.reactionsReceived), inline: true },
+            { name: "👍 Verilen tepki", value: formatStat(stats.reactionsGiven), inline: true }
+        ],
+        footer: { text: "İstatistikler botun takibe başladığı andan itibaren tutulur." },
+        timestamp: new Date().toISOString()
+    };
+
+    await interaction.reply({ embeds: [embed], ephemeral: true });
+});
+
+// Kullanıcı mesajlarına ait istatistikleri kaydet.
+client.on("messageCreate", message => {
+    if (!message.guild || message.author.bot) return;
+
+    changeStat(message.guild.id, message.author.id, "messages", 1);
+
+    if (TARGET_CHANNEL_ID && message.channel.id === TARGET_CHANNEL_ID) {
+        const urls = message.content.match(/https?:\/\/[^\s<>]+/gi) || [];
+        if (urls.length) {
+            changeStat(message.guild.id, message.author.id, "links", urls.length);
+        }
+    }
+});
+
+// Verilen ve alınan tepkileri takip et.
+client.on("messageReactionAdd", async (reaction, user) => {
+    try {
+        if (user.bot) return;
+        if (reaction.partial) await reaction.fetch();
+        if (reaction.message.partial) await reaction.message.fetch();
+
+        const message = reaction.message;
+        if (!message.guild || !message.author || message.author.bot) return;
+
+        changeStat(message.guild.id, user.id, "reactionsGiven", 1);
+        changeStat(message.guild.id, message.author.id, "reactionsReceived", 1);
+    } catch (error) {
+        console.error("Tepki istatistiği kaydedilemedi:", error);
+    }
+});
+
+client.on("messageReactionRemove", async (reaction, user) => {
+    try {
+        if (user.bot) return;
+        if (reaction.partial) await reaction.fetch();
+        if (reaction.message.partial) await reaction.message.fetch();
+
+        const message = reaction.message;
+        if (!message.guild || !message.author || message.author.bot) return;
+
+        changeStat(message.guild.id, user.id, "reactionsGiven", -1);
+        changeStat(message.guild.id, message.author.id, "reactionsReceived", -1);
+    } catch (error) {
+        console.error("Tepki kaldırma istatistiği güncellenemedi:", error);
+    }
+});
+
 client.once("ready", () => {
-    console.log(`Bot aktif! ${client.user.tag}`);
-    console.log(`Gemini modeli: ${GEMINI_MODEL}`);
+
+    console.log(
+        `Bot aktif! ${client.user.tag}`
+    );
+
+    console.log(
+        `Gemini modeli: ${GEMINI_MODEL}`
+    );
 
     console.log(
         `Genel sohbet: ${GENERAL_CHAT_ENABLED ? "AÇIK" : "KAPALI"}`
@@ -590,6 +873,9 @@ client.once("ready", () => {
     console.log(
         `Post kanalı: ${TARGET_CHANNEL_ID || "Ayarlanmamış"}`
     );
+
+    registerStatsCommand();
+
 });
 
 // ==========================================
@@ -597,10 +883,12 @@ client.once("ready", () => {
 // ==========================================
 
 client.on("messageCreate", async (message) => {
+
     if (message.author.bot) return;
     if (!message.guild) return;
 
     try {
+
         // Önce post kuralını kontrol et.
 
         const postRulePassed =
@@ -608,23 +896,12 @@ client.on("messageCreate", async (message) => {
 
         if (!postRulePassed) return;
 
-        // ======================================
-        // FACEBROWSER-POST OTOMATİK 👍 TEPKİSİ
-        // ======================================
-
+        // Facebrowser-post kanalındaki her geçerli kullanıcı mesajına otomatik 👍 bırak.
         if (message.channel.id === TARGET_CHANNEL_ID) {
             try {
                 await message.react("👍");
-
-                console.log(
-                    `👍 Otomatik tepki bırakıldı: ${message.author.tag}`
-                );
-
             } catch (error) {
-                console.error(
-                    "Otomatik tepki bırakılamadı:",
-                    error
-                );
+                console.error("Otomatik tepki bırakılamadı:", error);
             }
         }
 
@@ -636,6 +913,7 @@ client.on("messageCreate", async (message) => {
         // ======================================
 
         if (isMentioned) {
+
             const userPrompt =
                 message.content
                     .replace(
@@ -648,12 +926,15 @@ client.on("messageCreate", async (message) => {
                     .trim();
 
             if (!userPrompt) {
+
                 await message.reply({
+
                     content: "Buradayım kanka, söyle 👀",
 
                     allowedMentions: {
                         repliedUser: false
                     }
+
                 });
 
                 return;
@@ -668,6 +949,7 @@ client.on("messageCreate", async (message) => {
                 );
 
             await message.reply({
+
                 content:
                     answer ||
                     "Şu an ücretsiz AI kotasına veya bağlantısına ulaşamıyorum. Biraz sonra tekrar deneyelim.",
@@ -675,6 +957,7 @@ client.on("messageCreate", async (message) => {
                 allowedMentions: {
                     repliedUser: false
                 }
+
             });
 
             return;
@@ -690,7 +973,12 @@ client.on("messageCreate", async (message) => {
         if (message.channel.isThread?.()) return;
 
         // Botun kanalda yazma izni olmalı.
-        if (!canBotSpeakInChannel(message.channel, message.guild)) {
+        if (
+            !canBotSpeakInChannel(
+                message.channel,
+                message.guild
+            )
+        ) {
             return;
         }
 
@@ -711,18 +999,28 @@ client.on("messageCreate", async (message) => {
             );
 
         if (answer) {
+
             await message.reply({
+
                 content: answer,
 
                 allowedMentions: {
                     repliedUser: false
                 }
+
             });
+
         }
 
     } catch (error) {
-        console.error("messageCreate hatası:", error);
+
+        console.error(
+            "messageCreate hatası:",
+            error
+        );
+
     }
+
 });
 
 // ==========================================
@@ -730,9 +1028,11 @@ client.on("messageCreate", async (message) => {
 // ==========================================
 
 if (!DISCORD_TOKEN) {
+
     throw new Error(
         "DISCORD_TOKEN Render Environment içinde tanımlı değil."
     );
+
 }
 
 client.login(DISCORD_TOKEN);
