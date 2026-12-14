@@ -212,6 +212,13 @@ function formatStat(value) {
     return Number(value || 0).toLocaleString("tr-TR");
 }
 
+function buildGeminiUrl(modelName) {
+    const scheme = "https";
+    const host = "generativelanguage.googleapis.com";
+    const basePath = "/v1beta/models/";
+    return `${scheme}://${host}${basePath}${encodeURIComponent(modelName)}:generateContent`;
+}
+
 // ==========================================
 // FACEBROWSER KİŞİLİĞİ
 // ==========================================
@@ -592,7 +599,7 @@ async function generateAIResponse(channel, currentMessage) {
             `Gemini isteği gönderiliyor: ${GEMINI_MODEL}`
         );
 
-        const geminiUrl = `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){encodeURIComponent(GEMINI_MODEL)}:generateContent`;
+        const geminiUrl = buildGeminiUrl(GEMINI_MODEL);
 
         const response = await fetchWithRetry(
 
@@ -872,7 +879,11 @@ async function checkPostRule(message) {
 }
 
 // ==========================================
-// /İSTATİSTİK KOMUTU VE İSTATİSTİK OLAYLARI
+// BOT HAZIR
+// ==========================================
+
+// ==========================================
+// /İSTATİSTİK KOMUTU
 // ==========================================
 
 async function registerStatsCommand() {
@@ -902,49 +913,21 @@ function buildStatsEmbed(interaction, stats) {
     return {
         color: 0x3B82F6,
         author: {
-            name: `${displayName} • Kişisel İstatistik Paneli`,
+            name: `${displayName} • Kişisel Profil`,
             iconURL: interaction.user.displayAvatarURL({ size: 128 })
         },
-        title: "📊 Facebrowser Kişisel İstatistiklerin",
-        description: `${interaction.user} için güncel aktivite özeti`,
-        thumbnail: {
-            url: interaction.user.displayAvatarURL({ size: 256 })
-        },
+        title: "📊 Kişisel İstatistiklerin",
+        description: `${interaction.user} • AKTİF`,
+        thumbnail: { url: interaction.user.displayAvatarURL({ size: 256 }) },
         fields: [
-            {
-                name: "💬 Toplam Mesaj",
-                value: `\`${formatStat(stats.messages)}\``,
-                inline: true
-            },
-            {
-                name: "📌 Facebrowser Post",
-                value: `\`${formatStat(stats.links)}\``,
-                inline: true
-            },
-            {
-                name: "\u200B",
-                value: "\u200B",
-                inline: true
-            },
-            {
-                name: "❤️ Alınan Tepki",
-                value: `\`${formatStat(stats.reactionsReceived)}\``,
-                inline: true
-            },
-            {
-                name: "👍 Verilen Tepki",
-                value: `\`${formatStat(stats.reactionsGiven)}\``,
-                inline: true
-            },
-            {
-                name: "\u200B",
-                value: "\u200B",
-                inline: true
-            }
+            { name: "💬 Toplam Mesaj", value: `\`${formatStat(stats.messages)}\``, inline: true },
+            { name: "📌 Facebrowser Post", value: `\`${formatStat(stats.links)}\``, inline: true },
+            { name: "\u200B", value: "\u200B", inline: true },
+            { name: "❤️ Alınan Tepki", value: `\`${formatStat(stats.reactionsReceived)}\``, inline: true },
+            { name: "👍 Verilen Tepki", value: `\`${formatStat(stats.reactionsGiven)}\``, inline: true },
+            { name: "\u200B", value: "\u200B", inline: true }
         ],
-        footer: {
-            text: "Facebrowser Bot • İstatistikler takip başladığından itibaren tutulur."
-        },
+        footer: { text: "İstatistikler botun takibe başladığı andan itibaren tutulur." },
         timestamp: new Date().toISOString()
     };
 }
@@ -1191,3 +1174,6 @@ if (!DISCORD_TOKEN) {
 }
 
 client.login(DISCORD_TOKEN);
+```[cite: 2, 8]
+
+Bunu `src/index.js` içine yapıştırıp Render'da deploy bittikten sonra botu etiketleyerek ve `/istatistik` yazarak test edebilirsin. Takılan bir yer olursa logu buradan paylaş, birlikte bakalım.
