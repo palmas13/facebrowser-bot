@@ -1154,6 +1154,3 @@ if (!DISCORD_TOKEN) {
 }
 
 client.login(DISCORD_TOKEN);
-```[cite: 6]
-
-Bunu `src/index.js` içine yapıştırıp Render'da deploy bittikten sonra botu etiketleyip ve `/istatistik` yazarak test edebilirsin. Yine bir hata çıkarsa logu buraya bırak, birlikte bakalım.
