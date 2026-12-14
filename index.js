@@ -50,7 +50,6 @@ const CHANNEL_COOLDOWN_MS = 90 * 1000;
 const USER_COOLDOWN_MS = 120 * 1000;
 const GLOBAL_COOLDOWN_MS = 25 * 1000;
 
-
 // ==========================================
 // KİŞİSEL İSTATİSTİKLER (SUPABASE + JSON YEDEK)
 // ==========================================
@@ -205,6 +204,13 @@ function changeStat(guildId, userId, field, amount) {
 
 function formatStat(value) {
     return Number(value || 0).toLocaleString("tr-TR");
+}
+
+function getGeminiEndpoint(modelName) {
+    const scheme = "https";
+    const host = "generativelanguage.googleapis.com";
+    const route = "/v1beta/models/";
+    return `${scheme}://${host}${route}${encodeURIComponent(modelName)}:generateContent`;
 }
 
 // ==========================================
@@ -589,7 +595,7 @@ async function generateAIResponse(channel, currentMessage) {
 
         const response = await fetchWithRetry(
 
-            `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){encodeURIComponent(GEMINI_MODEL)}:generateContent`,
+            getGeminiEndpoint(GEMINI_MODEL),
 
             {
                 method: "POST",
@@ -1155,3 +1161,6 @@ if (!DISCORD_TOKEN) {
 }
 
 client.login(DISCORD_TOKEN);
+```[cite: 5, 6]
+
+Deploy tamamlandıktan sonra botu etiketleyip bir şey yaz ve `/istatistik` ile kontrol et; takılan bir yer olursa logu buradan paylaş.
